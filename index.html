@@ -212,6 +212,7 @@ th{background:var(--surface-2);font-size:13.5px;color:var(--ink-soft);font-weigh
 tbody tr:hover{background:#fbfaf7}
 td.lat{direction:ltr;text-align:right;unicode-bidi:plaintext}
 .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.gloss-note-inline{display:none}
 .hist-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
 .hist-item{border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;background:var(--surface-2);cursor:pointer;text-align:right;width:100%;font-family:inherit}
 .hist-item:hover{border-color:var(--green)}
@@ -229,6 +230,7 @@ td.lat{direction:ltr;text-align:right;unicode-bidi:plaintext}
   #gloss-table td:nth-child(5){white-space:nowrap}
   .row-actions{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px}
   .icon-btn{font-size:11.5px;padding:3px 4px;width:100%}
+  .gloss-note-inline{display:block;font-size:11.5px;color:var(--ink-mute);margin-top:3px;font-weight:400}
 }
 .row-actions{display:flex;gap:6px;justify-content:flex-end}
 .icon-btn{
@@ -1697,7 +1699,7 @@ var MTI = (function () {
       body.innerHTML = glossary.map(function (e, i) {
         return '<tr data-row="' + i + '">' +
           '<td class="lat">' + escapeHtml(e.source) + '</td>' +
-          '<td>' + escapeHtml(e.target) + '</td>' +
+          '<td>' + escapeHtml(e.target) + (e.note ? '<span class="gloss-note-inline">' + escapeHtml(e.note) + '</span>' : '') + '</td>' +
           '<td>' + escapeHtml((e.banned || []).join('، ')) + '</td>' +
           '<td>' + escapeHtml(e.note || '') + '</td>' +
           '<td><div class="row-actions">' +
@@ -2099,44 +2101,77 @@ var MTI = (function () {
     return { text: t, applied: applied };
   }
 
-  /* ---------- فرض مصطلحات القاموس قبل الترجمة ---------- */
-  function prepareGlossary(text) {
-    var plan = { text: text, items: [] };
+  /* ---------- تطبيق مصطلحات القاموس على الناتج ---------- */
+  function buildTermPlan(text) {
+    var plan = [];
     if (!glossary || !glossary.length) { return plan; }
-    var t = text;
-    glossary.forEach(function (e, idx) {
+    glossary.forEach(function (e) {
       if (!e || !e.source || !e.target) { return; }
       if (!/[A-Za-z]/.test(e.source)) { return; }
       var esc = e.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      var re = new RegExp('(^|[^A-Za-z])(' + esc + ')(?![A-Za-z])', 'gi');
-      var hit = re.test(t);
-      re.lastIndex = 0;
-      if (!hit) { return; }
-      var token = 'QZX' + idx + 'XZQ';
-      t = t.replace(re, function (m, p1) { return p1 + token; });
-      plan.items.push({ token: token, source: e.source, target: e.target });
+      var re = new RegExp('(^|[^A-Za-z])(' + esc + ')(?![A-Za-z])', 'i');
+      if (re.test(text)) { plan.push(e); }
     });
-    plan.text = t;
     return plan;
   }
 
-  function restoreGlossary(text, plan) {
+  var TERM_CACHE = {};
+  function termTranslation(term, sl, tl) {
+    var key = (sl || 'auto') + '|' + tl + '|' + term;
+    if (Object.prototype.hasOwnProperty.call(TERM_CACHE, key)) { return Promise.resolve(TERM_CACHE[key]); }
+    return translateFast(term, sl, tl, function () {}).then(function (r) {
+      TERM_CACHE[key] = (r && r.text ? r.text.trim() : '');
+      return TERM_CACHE[key];
+    }, function () {
+      TERM_CACHE[key] = '';
+      return '';
+    });
+  }
+
+  async function applyGlossaryToOutput(text, terms, sl, tl) {
     var t = String(text || '');
     var applied = [];
     var missed = [];
-    (plan.items || []).forEach(function (it) {
-      if (t.indexOf(it.token) !== -1) {
-        t = t.split(it.token).join(it.target);
-        applied.push(it);
-      } else {
-        missed.push(it);
+    for (var i = 0; i < terms.length; i++) {
+      var e = terms[i];
+      if (t.indexOf(e.target) !== -1) { applied.push(e); continue; }
+      var cands = [];
+      try {
+        var own = await termTranslation(e.source, sl, tl);
+        if (own) { cands.push(own); }
+      } catch (err) { /* تجاهل */ }
+      (e.banned || []).forEach(function (b) { if (b) { cands.push(b); } });
+      var done = false;
+      for (var c = 0; c < cands.length && !done; c++) {
+        var cand = String(cands[c]).trim().replace(/[.،؛:!؟]+$/, '');
+        if (!cand || cand === e.target) { continue; }
+        var bare = cand.replace(/^ال/, '');
+        var variants = [cand, bare, 'ال' + bare];
+        for (var v = 0; v < variants.length && !done; v++) {
+          var vv = variants[v];
+          if (vv && vv.length > 2 && t.indexOf(vv) !== -1) {
+            t = t.split(vv).join(e.target);
+            applied.push(e);
+            done = true;
+          }
+        }
       }
-    });
+      if (!done) { missed.push(e); }
+    }
     return { text: t, applied: applied, missed: missed };
   }
 
   /* ---------- نطق الناتج ---------- */
   var SPEAK = { on: false };
+  function warmVoices() {
+    if (!('speechSynthesis' in window)) { return; }
+    try {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.addEventListener('voiceschanged', function () {
+        try { window.speechSynthesis.getVoices(); } catch (e) {}
+      });
+    } catch (e) {}
+  }
   function speakText(text, lang) {
     if (!('speechSynthesis' in window)) { toast('جهازك لا يدعم النطق'); return false; }
     var v = String(text || '').trim();
@@ -2146,6 +2181,14 @@ var MTI = (function () {
       var u = new SpeechSynthesisUtterance(v.length > 4000 ? v.slice(0, 4000) : v);
       u.lang = (lang === 'ar') ? 'ar-SA' : (lang === 'en' ? 'en-US' : (lang || 'ar-SA'));
       var voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      if (!voices.length) {
+        window.speechSynthesis.getVoices();
+        voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        if (!voices.length) {
+          toast('أصوات الجهاز لسه بتتحمل، جرّبي «اسمع الترجمة» تاني بعد لحظة');
+          return false;
+        }
+      }
       var pick = null;
       for (var i = 0; i < voices.length; i++) {
         if (voices[i].lang && voices[i].lang.toLowerCase().indexOf((lang === 'en' ? 'en' : 'ar')) === 0) { pick = voices[i]; break; }
@@ -2424,6 +2467,18 @@ var MTI = (function () {
     if (!text) { toast('يُلصق النص المطلوب ترجمته أولًا'); $('tr-in').focus(); return; }
     var sl = $('tr-from').value;
     var tl = $('tr-to').value;
+    var arCount = (text.match(/[\u0600-\u06FF]/g) || []).length;
+    var latCount = (text.match(/[A-Za-z]/g) || []).length;
+    if (sl !== 'auto' && text.length > 8) {
+      var looksArabic = arCount > latCount * 2 && arCount > 5;
+      var looksLatin = latCount > arCount * 2 && latCount > 5;
+      if ((sl === 'en' && looksArabic) || (sl === 'ar' && looksLatin)) {
+        setStatus('tr-status', 'النص المكتوب شكله ' + (looksArabic ? 'عربي' : 'إنجليزي') + ' لكن اللغة المصدر مختارة '
+          + (sl === 'en' ? 'إنجليزي' : 'عربي') + '. صحّحي الاختيار أو اختاري «تحديد تلقائي» ثم أعيدي المحاولة.', 'err');
+        toast('اللغة المصدر لا تناسب النص');
+        return;
+      }
+    }
     var useAi = $('tr-ai').checked;
     var doPost = $('tr-post').checked;
     var doGloss = $('tr-gloss').checked;
@@ -2441,8 +2496,7 @@ var MTI = (function () {
     $('tr-score').innerHTML = '';
     $('tr-meta').textContent = 'جارٍ الترجمة… الناتج السابق أُخلي حتى لا يُخلط بالطلب الحالي.';
     if (doGloss) {
-      termPlan = prepareGlossary(text);
-      srcText = termPlan.text;
+      termPlan = buildTermPlan(text);
     }
     try {
       if (useAi) {
@@ -2468,11 +2522,15 @@ var MTI = (function () {
         if (r1.partial) { warn = 'بعض الأجزاء لم تُترجم لتعذر الاتصال، ويُراجع النص قبل النسخ.'; }
       }
       var notes = [];
-      if (termPlan && termPlan.items.length) {
-        var rg = restoreGlossary(result, termPlan);
+      if (termPlan && termPlan.length) {
+        var rg = await applyGlossaryToOutput(result, termPlan, sl, tl);
         result = rg.text;
         if (rg.applied.length) { notes.push('طُبّق ' + toAr(rg.applied.length) + ' مصطلحًا معتمدًا من القاموس'); }
-        if (rg.missed.length) { notes.push('تعذر تثبيت ' + toAr(rg.missed.length) + ' مصطلحًا، فتراجعي موضعه'); }
+        if (rg.missed.length) {
+          notes.push('لم يُثبَّت ' + toAr(rg.missed.length) + ' مصطلحًا (' +
+            rg.missed.slice(0, 2).map(function (m) { return '«' + m.source + '»'; }).join('، ') +
+            ')، أضيفي صيغته المرفوضة إلى القاموس');
+        }
       }
       if (doGloss) {
         var g = applyGlossaryTerms(result);
@@ -2748,6 +2806,7 @@ var MTI = (function () {
       });
     }
     renderHistory();
+    warmVoices();
 
     var trCorrect = $('btn-tr-correct');
     if (trCorrect) {

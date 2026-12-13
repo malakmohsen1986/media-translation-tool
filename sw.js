@@ -1,6 +1,8 @@
 /* منظومة الترجمة الإعلامية — service worker
    الغرض: تفتح الأداة وتعمل دون اتصال. طلبات الترجمة والمراجعة الخارجية لا تُخزَّن ولا تُعترَض. */
-var CACHE = 'mti-app-v1';
+var CACHE_PREFIX = 'mti-app';
+var CACHE_VERSION = 'v2';
+var CACHE = CACHE_PREFIX + '-' + CACHE_VERSION;
 var CORE = [
   './',
   './index.html',
@@ -25,7 +27,8 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== CACHE) return caches.delete(k);
+        // نمسح كاشات هذا التطبيق وحدها، ولا نلمس كاش أي تطبيق آخر على نفس الدومين
+        if (k !== CACHE && k.indexOf(CACHE_PREFIX + '-') === 0) return caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
