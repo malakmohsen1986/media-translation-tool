@@ -2529,6 +2529,10 @@ var MTI = (function () {
       if ((sl === 'en' && looksArabic) || (sl === 'ar' && looksLatin)) {
         setStatus('tr-status', 'النص المكتوب شكله ' + (looksArabic ? 'عربي' : 'إنجليزي') + ' لكن اللغة المصدر مختارة '
           + (sl === 'en' ? 'إنجليزي' : 'عربي') + '. صحّحي الاختيار أو اختاري «تحديد تلقائي» ثم أعيدي المحاولة.', 'err');
+        $('tr-out').value = '';
+        $('tr-score').innerHTML = '';
+        $('tr-out-card').hidden = true;
+        $('tr-meta').textContent = '';
         toast('اللغة المصدر لا تناسب النص');
         return;
       }
