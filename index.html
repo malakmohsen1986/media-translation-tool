@@ -211,7 +211,25 @@ th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);ver
 th{background:var(--surface-2);font-size:13.5px;color:var(--ink-soft);font-weight:700;white-space:nowrap}
 tbody tr:hover{background:#fbfaf7}
 td.lat{direction:ltr;text-align:right;unicode-bidi:plaintext}
-.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.hist-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.hist-item{border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;background:var(--surface-2);cursor:pointer;text-align:right;width:100%;font-family:inherit}
+.hist-item:hover{border-color:var(--green)}
+.hist-top{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink-mute);margin-bottom:4px}
+.hist-src{font-size:13.5px;color:var(--ink-soft);unicode-bidi:plaintext}
+.hist-out{font-size:14px;margin-top:3px;unicode-bidi:plaintext}
+@media (max-width:560px){
+  #gloss-table{table-layout:fixed;font-size:12px}
+  #gloss-table th,#gloss-table td{padding:6px 4px;white-space:normal;overflow-wrap:anywhere}
+  #gloss-table th:nth-child(1){width:25%}
+  #gloss-table th:nth-child(2){width:25%}
+  #gloss-table th:nth-child(3){width:24%}
+  #gloss-table th:nth-child(4),#gloss-table td:nth-child(4){display:none}
+  #gloss-table th:nth-child(5){width:26%}
+  #gloss-table td:nth-child(5){white-space:nowrap}
+  .row-actions{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px}
+  .icon-btn{font-size:11.5px;padding:3px 4px;width:100%}
+}
 .row-actions{display:flex;gap:6px;justify-content:flex-end}
 .icon-btn{
   appearance:none;border:1px solid var(--line-strong);background:#fff;cursor:pointer;
@@ -440,8 +458,16 @@ textarea.ta-lg{min-height:230px}
         <button class="btn btn-ghost btn-save" id="btn-tr-save">حفظ في ملف</button>
         <button class="btn btn-ghost" id="btn-tr-correct">صحّح الناتج العربي</button>
         <button class="btn btn-ghost" id="btn-tr-qa">افحص في مدقق الجودة</button>
+        <button class="btn btn-ghost" id="btn-tr-speak">اسمع الترجمة</button>
       </div>
       <p class="note-mini">الترجمة الآلية مسودة محرر، والمراجعة البشرية هي التي تعتمد النص للنشر.</p>
+    </div>
+
+    <div class="card" id="tr-hist-card">
+      <h3>آخر الترجمات</h3>
+      <p class="hint">تُحفظ آخر ٢٠ ترجمة على هذا الجهاز وحده، ويُفتح أي منها بضغطة.</p>
+      <div class="hist-list" id="tr-hist-list"></div>
+      <div class="actions"><button class="btn btn-quiet" id="btn-hist-clear">مسح السجل</button></div>
     </div>
   </div>
 
@@ -864,7 +890,7 @@ textarea.ta-lg{min-height:230px}
 
     <div class="card">
       <h3>ما هي الأداة</h3>
-      <p>ملف واحد يُفتح بالنقر المزدوج، ويضم خمسة أقسام تعمل معًا: بناء التعليمات (وفيه مسار الترجمة الفورية ومسار التصحيح)، ومدقق الجودة، وقاموس المصطلحات، ودليل الأسلوب، وصفحة التعريف. لا تحتاج إلى تثبيت ولا إلى حساب ولا إلى اشتراك. الترجمة والمراجعة الآلية تحتاجان اتصالًا بالإنترنت، وما عداهما يعمل دون اتصال. لا يُحفظ أي نص على خادم، ولا يُرسل النص إلا إلى خدمة الترجمة المجانية المستخدمة وقت الضغط على الزر.</p>
+      <p>تطبيق واحد يُثبَّت على شاشة الموبايل أو يُفتح من المتصفح بضغطة واحدة، ويضم خمسة أقسام تعمل معًا: بناء التعليمات (وفيه مسار الترجمة الفورية ومسار التصحيح)، ومدقق الجودة، وقاموس المصطلحات، ودليل الأسلوب، وصفحة التعريف. لا تحتاج إلى تثبيت ولا إلى حساب ولا إلى اشتراك. الترجمة والمراجعة الآلية تحتاجان اتصالًا بالإنترنت، وما عداهما يعمل دون اتصال. لا يُحفظ أي نص على خادم، ولا يُرسل النص إلا إلى خدمة الترجمة المجانية المستخدمة وقت الضغط على الزر.</p>
     </div>
 
     <div class="cols">
@@ -2073,6 +2099,138 @@ var MTI = (function () {
     return { text: t, applied: applied };
   }
 
+  /* ---------- فرض مصطلحات القاموس قبل الترجمة ---------- */
+  function prepareGlossary(text) {
+    var plan = { text: text, items: [] };
+    if (!glossary || !glossary.length) { return plan; }
+    var t = text;
+    glossary.forEach(function (e, idx) {
+      if (!e || !e.source || !e.target) { return; }
+      if (!/[A-Za-z]/.test(e.source)) { return; }
+      var esc = e.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      var re = new RegExp('(^|[^A-Za-z])(' + esc + ')(?![A-Za-z])', 'gi');
+      var hit = re.test(t);
+      re.lastIndex = 0;
+      if (!hit) { return; }
+      var token = 'QZX' + idx + 'XZQ';
+      t = t.replace(re, function (m, p1) { return p1 + token; });
+      plan.items.push({ token: token, source: e.source, target: e.target });
+    });
+    plan.text = t;
+    return plan;
+  }
+
+  function restoreGlossary(text, plan) {
+    var t = String(text || '');
+    var applied = [];
+    var missed = [];
+    (plan.items || []).forEach(function (it) {
+      if (t.indexOf(it.token) !== -1) {
+        t = t.split(it.token).join(it.target);
+        applied.push(it);
+      } else {
+        missed.push(it);
+      }
+    });
+    return { text: t, applied: applied, missed: missed };
+  }
+
+  /* ---------- نطق الناتج ---------- */
+  var SPEAK = { on: false };
+  function speakText(text, lang) {
+    if (!('speechSynthesis' in window)) { toast('جهازك لا يدعم النطق'); return false; }
+    var v = String(text || '').trim();
+    if (!v) { toast('لا يوجد نص لسماعه'); return false; }
+    try {
+      if (SPEAK.on) { window.speechSynthesis.cancel(); SPEAK.on = false; return false; }
+      var u = new SpeechSynthesisUtterance(v.length > 4000 ? v.slice(0, 4000) : v);
+      u.lang = (lang === 'ar') ? 'ar-SA' : (lang === 'en' ? 'en-US' : (lang || 'ar-SA'));
+      var voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      var pick = null;
+      for (var i = 0; i < voices.length; i++) {
+        if (voices[i].lang && voices[i].lang.toLowerCase().indexOf((lang === 'en' ? 'en' : 'ar')) === 0) { pick = voices[i]; break; }
+      }
+      if (pick) { u.voice = pick; }
+      u.rate = 0.95;
+      u.onend = function () { SPEAK.on = false; syncSpeakBtn(); };
+      u.onerror = function () { SPEAK.on = false; syncSpeakBtn(); };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      SPEAK.on = true;
+      syncSpeakBtn();
+      return true;
+    } catch (e) { toast('تعذر تشغيل النطق على هذا الجهاز'); return false; }
+  }
+  function syncSpeakBtn() {
+    var b = $('btn-tr-speak');
+    if (b) { b.textContent = SPEAK.on ? 'إيقاف النطق' : 'اسمع الترجمة'; }
+  }
+
+  /* ---------- سجل آخر الترجمات ---------- */
+  var HIST_KEY = 'mti.history.v1';
+  function loadHistory() {
+    try {
+      var raw = localStorage.getItem(HIST_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function saveHistory(arr) {
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(arr.slice(0, 20))); } catch (e) {}
+  }
+  function pushHistory(entry) {
+    var arr = loadHistory();
+    arr.unshift(entry);
+    arr = arr.slice(0, 20);
+    saveHistory(arr);
+    renderHistory();
+  }
+  function fmtWhen(ts) {
+    try {
+      var d = new Date(ts);
+      var p = function (n) { return (n < 10 ? '٠' : '') + String(n).replace(/[0-9]/g, function (x) { return '٠١٢٣٤٥٦٧٨٩'[+x]; }); };
+      return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' · ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return ''; }
+  }
+  function renderHistory() {
+    var box = $('tr-hist-list');
+    if (!box) { return; }
+    var arr = loadHistory();
+    if (!arr.length) {
+      box.innerHTML = '<p class="hint">لا توجد ترجمات محفوظة بعد.</p>';
+      return;
+    }
+    box.innerHTML = arr.map(function (h, i) {
+      var src = escapeHtml((h.source || '').slice(0, 110));
+      var out = escapeHtml((h.output || '').slice(0, 110));
+      return '<button class="hist-item" data-hist="' + i + '" type="button">'
+        + '<div class="hist-top"><span>' + escapeHtml(h.engine || '') + '</span><span>' + fmtWhen(h.ts) + ' · ' + escapeHtml(h.dir || '') + '</span></div>'
+        + '<div class="hist-src">' + src + '</div><div class="hist-out">' + out + '</div></button>';
+    }).join('');
+  }
+
+  /* ---------- تقييم يتبع لغة الناتج ---------- */
+  function analyseOutput(text, lang) {
+    if (lang === 'ar') { return analyse(text); }
+    var t = String(text || '');
+    var notes = [];
+    var words = (t.match(/[A-Za-zÀ-ÿ'’-]+/g) || []).length;
+    var sentences = (t.match(/[.!?]+/g) || []).length || (t.trim() ? 1 : 0);
+    var avg = sentences ? Math.round(words / sentences) : 0;
+    var errs = 0, warns = 0;
+    if (/\s{2,}/.test(t)) { warns++; }
+    if (/\s+[.,;:!?]/.test(t)) { warns++; }
+    if (/[A-Za-z]\s*[،؛؟]/.test(t)) { warns++; }
+    if (/[\u0600-\u06FF]/.test(t)) { errs++; }
+    if (t.trim() && !/[.!?]\s*$/.test(t.trim())) { warns++; }
+    var score = Math.max(0, 100 - (errs * 15 + warns * 5));
+    var verdict, cls;
+    if (score >= 90) { verdict = 'ناتج سليم لغويًا، يُراجع بشريًا قبل النشر'; cls = 'good'; }
+    else if (score >= 75) { verdict = 'ناتج مقبول، فيه مواضع تحتاج مراجعة'; cls = 'mid'; }
+    else { verdict = 'يحتاج مراجعة قبل النشر'; cls = 'bad'; }
+    return { notes: notes, errors: errs, warnings: warns, notices: 0, score: score, verdict: verdict, verdictClass: cls, words: words, sentences: sentences, avg: avg, latin: true };
+  }
+
   /* ---------- مراجعة LanguageTool ---------- */
   async function ltCheck(text, lang) {
     if (String(text).length > 15000) { return { matches: [], skipped: true }; }
@@ -2277,11 +2435,20 @@ var MTI = (function () {
     var engineName = '';
     var warn = '';
     var result = '';
+    var termPlan = null;
+    var srcText = text;
+    $('tr-out').value = '';
+    $('tr-score').innerHTML = '';
+    $('tr-meta').textContent = 'جارٍ الترجمة… الناتج السابق أُخلي حتى لا يُخلط بالطلب الحالي.';
+    if (doGloss) {
+      termPlan = prepareGlossary(text);
+      srcText = termPlan.text;
+    }
     try {
       if (useAi) {
         try {
           setStatus('tr-status', 'الترجمة التحريرية جارية… قد تستغرق من ١٠ إلى ٤٠ ثانية.<span class="spin"></span>', 'busy');
-          result = await aiTranslate(text, sl, tl, function (ms) {
+          result = await aiTranslate(srcText, sl, tl, function (ms) {
             setStatus('tr-status', 'الخدمة المجانية مشغولة الآن، وإعادة المحاولة بعد ' + toAr(Math.round(ms / 1000)) + ' ثانية…<span class="spin"></span>', 'busy');
           }, function (i, total) {
             if (total > 1) { setStatus('tr-status', 'الجزء ' + toAr(i) + ' من ' + toAr(total) + '…<span class="spin"></span>', 'busy'); }
@@ -2293,7 +2460,7 @@ var MTI = (function () {
         }
       }
       if (!result) {
-        var r1 = await translateFast(text, sl, tl, function (i, total) {
+        var r1 = await translateFast(srcText, sl, tl, function (i, total) {
           if (total > 1) { setStatus('tr-status', 'ترجمة الجزء ' + toAr(i) + ' من ' + toAr(total) + '…<span class="spin"></span>', 'busy'); }
         });
         result = r1.text;
@@ -2301,10 +2468,16 @@ var MTI = (function () {
         if (r1.partial) { warn = 'بعض الأجزاء لم تُترجم لتعذر الاتصال، ويُراجع النص قبل النسخ.'; }
       }
       var notes = [];
+      if (termPlan && termPlan.items.length) {
+        var rg = restoreGlossary(result, termPlan);
+        result = rg.text;
+        if (rg.applied.length) { notes.push('طُبّق ' + toAr(rg.applied.length) + ' مصطلحًا معتمدًا من القاموس'); }
+        if (rg.missed.length) { notes.push('تعذر تثبيت ' + toAr(rg.missed.length) + ' مصطلحًا، فتراجعي موضعه'); }
+      }
       if (doGloss) {
         var g = applyGlossaryTerms(result);
         result = g.text;
-        if (g.applied.length) { notes.push('طُبّق ' + toAr(g.applied.length) + ' مصطلحًا من القاموس'); }
+        if (g.applied.length) { notes.push('صُحّحت ' + toAr(g.applied.length) + ' صيغة مرفوضة'); }
       }
       if (doPost) {
         var lc = localCorrect(result);
@@ -2317,12 +2490,21 @@ var MTI = (function () {
       var secs = ((Date.now() - t0) / 1000).toFixed(0);
       $('tr-meta').textContent = 'المحرك: ' + engineName + ' · ' + toAr(text.length) + ' حرفًا في ' + toAr(secs) + ' ثانية'
         + (notes.length ? ' · ' + notes.join(' · ') : '');
-      var r = analyse(result);
+      var r = analyseOutput(result, tl);
       chips($('tr-score'), r);
+      pushHistory({
+        ts: Date.now(), sl: sl, tl: tl, engine: engineName,
+        dir: (sl === 'auto' ? 'تلقائي' : sl) + ' → ' + tl,
+        source: text, output: result
+      });
       setStatus('tr-status', (warn ? warn + ' ' : '') + 'تمت الترجمة.', warn ? 'err' : 'ok');
       $('tr-out-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       var msg = (e && (e.network || e.status)) ? 'تعذر الاتصال بخدمة الترجمة. تأكدي من وجود إنترنت ثم أعيدي المحاولة.' : ('تعذرت الترجمة: ' + (e && e.message ? e.message : 'خطأ غير معروف'));
+      $('tr-out').value = '';
+      $('tr-out-card').hidden = true;
+      $('tr-score').innerHTML = '';
+      $('tr-meta').textContent = 'لا ناتج لهذه المحاولة.';
       setStatus('tr-status', msg, 'err');
     } finally {
       TC.busy = false;
@@ -2540,6 +2722,33 @@ var MTI = (function () {
         runCheck();
       });
     }
+    var trSpeak = $('btn-tr-speak');
+    if (trSpeak) { trSpeak.addEventListener('click', function () { speakText($('tr-out').value, $('tr-to').value); }); }
+    var histClear = $('btn-hist-clear');
+    if (histClear) { histClear.addEventListener('click', function () { saveHistory([]); renderHistory(); toast('تم مسح سجل الترجمات'); }); }
+    var histBox = $('tr-hist-list');
+    if (histBox) {
+      histBox.addEventListener('click', function (ev) {
+        var el = ev.target;
+        while (el && el !== histBox && !(el.getAttribute && el.getAttribute('data-hist'))) { el = el.parentNode; }
+        if (!el || !el.getAttribute) { return; }
+        var idx = el.getAttribute('data-hist');
+        if (idx === null) { return; }
+        var arr = loadHistory();
+        var h = arr[+idx];
+        if (!h) { return; }
+        $('tr-in').value = h.source || '';
+        $('tr-out').value = h.output || '';
+        $('tr-out-card').hidden = false;
+        if (h.sl) { $('tr-from').value = h.sl; }
+        if (h.tl) { $('tr-to').value = h.tl; }
+        $('tr-meta').textContent = 'من السجل · ' + (h.engine || '') + ' · ' + fmtWhen(h.ts);
+        chips($('tr-score'), analyseOutput(h.output || '', h.tl || 'ar'));
+        toast('فُتحت الترجمة من السجل');
+      });
+    }
+    renderHistory();
+
     var trCorrect = $('btn-tr-correct');
     if (trCorrect) {
       trCorrect.addEventListener('click', function () {
