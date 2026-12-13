@@ -2115,6 +2115,58 @@ var MTI = (function () {
     return plan;
   }
 
+  function normAr(x) {
+    return String(x || '')
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/[^\u0600-\u06FF0-9A-Za-z ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function wordsWithPos(text) {
+    var out = [];
+    var re = /[^\s]+/g;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      out.push({ w: m[0], s: m.index, e: m.index + m[0].length, n: normAr(m[0]) });
+    }
+    return out;
+  }
+
+  // يبحث عن أقرب مقطع في الناتج يشبه صيغة المصطلح، ويرجع موضعه في النص الأصلي
+  function findTermSpan(text, candidate) {
+    var cand = normAr(candidate);
+    if (!cand) { return null; }
+    var candWords = cand.split(' ').filter(Boolean);
+    if (!candWords.length) { return null; }
+    var plain = normAr(text);
+    var idx = plain.indexOf(cand);
+    if (idx !== -1) {
+      var tokens = wordsWithPos(text);
+      var before = plain.slice(0, idx).split(' ').filter(Boolean).length;
+      var spanLen = candWords.length;
+      if (tokens[before] && tokens[before + spanLen - 1]) {
+        return { s: tokens[before].s, e: tokens[before + spanLen - 1].e };
+      }
+    }
+    var tokens2 = wordsWithPos(text);
+    var k = candWords.length;
+    var best = null;
+    for (var i = 0; i + k <= tokens2.length; i++) {
+      var window = tokens2.slice(i, i + k).map(function (t) { return t.n; });
+      var hit = 0;
+      candWords.forEach(function (cw) {
+        if (window.some(function (ww) { return ww === cw || (cw.length > 3 && ww.indexOf(cw) === 0) || (ww.length > 3 && cw.indexOf(ww) === 0); })) { hit++; }
+      });
+      var ratio = hit / k;
+      if (ratio >= 0.6 && (!best || ratio > best.ratio)) { best = { ratio: ratio, s: tokens2[i].s, e: tokens2[i + k - 1].e }; }
+    }
+    return best ? { s: best.s, e: best.e } : null;
+  }
+
   var TERM_CACHE = {};
   function termTranslation(term, sl, tl) {
     var key = (sl || 'auto') + '|' + tl + '|' + term;
@@ -2149,8 +2201,10 @@ var MTI = (function () {
         var variants = [cand, bare, 'ال' + bare];
         for (var v = 0; v < variants.length && !done; v++) {
           var vv = variants[v];
-          if (vv && vv.length > 2 && t.indexOf(vv) !== -1) {
-            t = t.split(vv).join(e.target);
+          if (!vv || vv.length < 3) { continue; }
+          var span = findTermSpan(t, vv);
+          if (span) {
+            t = t.slice(0, span.s) + e.target + t.slice(span.e);
             applied.push(e);
             done = true;
           }
