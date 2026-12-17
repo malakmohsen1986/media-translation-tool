@@ -3472,10 +3472,12 @@ var MTI = (function () {
   }
 
   /* ---------- حماية الأرقام وفحصها بعد الترجمة ---------- */
-  var NUM_RE = /[0-9\u0660-\u0669]+(?:[.,][0-9\u0660-\u0669]+)?%?/g;
+  var NUM_RE = /[0-9\u0660-\u0669\u06F0-\u06F9]+(?:[.,][0-9\u0660-\u0669\u06F0-\u06F9]+)?%?/g;
 
   function normDigits(x) {
-    return String(x).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); });
+    return String(x)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 1776); });
   }
 
   function numList(text) {
@@ -3653,6 +3655,12 @@ var MTI = (function () {
       }
     });
     if (/[\u0600-\u06FF]\s*,/.test(text)) { add(',', '،', 'ترقيم', 'علامة ترقيم إنجليزية داخل نص عربي.'); }
+    var faRe = /[\u06F0-\u06F9]+/g, fm, fn = 0;
+    while ((fm = faRe.exec(text)) !== null && fn < 5) {
+      var west = normDigits(fm[0]);
+      add(fm[0], west, 'أرقام', 'الموديل كتب الأرقام بأرقام فارسية (۱۲۳)، والصواب أرقام عادية.');
+      fn++;
+    }
     var quoteRe = /"([^"\n]{2,200})"/g, qm, qn = 0;
     while ((qm = quoteRe.exec(text)) !== null && qn < 3) {
       add(qm[0], '«' + qm[1] + '»', 'ترقيم', 'علامات التنصيص في النص العربي «» مش "".');
@@ -4212,7 +4220,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v7';
+  var SW_VER = 'mti-app-v8';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
