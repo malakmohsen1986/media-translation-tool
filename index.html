@@ -637,6 +637,7 @@ textarea.ta-lg{min-height:230px}
     <div class="card" id="ne-out-card" hidden>
       <h3>المراجعة</h3>
       <p class="hint" id="ne-meta"></p>
+      <p class="engine-warn" id="ne-num-warn" hidden></p>
       <div class="ne-review">
         <div class="ne-col">
           <h4>الأصل</h4>
@@ -3470,6 +3471,65 @@ var MTI = (function () {
     return NE.pipe;
   }
 
+  /* ---------- حماية الأرقام وفحصها بعد الترجمة ---------- */
+  var NUM_RE = /[0-9\u0660-\u0669]+(?:[.,][0-9\u0660-\u0669]+)?%?/g;
+
+  function normDigits(x) {
+    return String(x).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); });
+  }
+
+  function numList(text) {
+    var m = String(text || '').match(NUM_RE) || [];
+    var out = [];
+    m.forEach(function (n) { var v = normDigits(n); if (out.indexOf(v) === -1) { out.push(v); } });
+    return out;
+  }
+
+  function protectNumbers(text) {
+    var map = [];
+    var out = String(text).replace(NUM_RE, function (m) {
+      var key = 'NN' + map.length + 'NN';
+      map.push({ key: key, val: m });
+      return key;
+    });
+    return { text: out, map: map };
+  }
+
+  function restoreNumbers(text, map) {
+    var out = String(text || '');
+    var missing = [];
+    (map || []).forEach(function (it) {
+      var re = new RegExp('\\s*' + it.key + '\\s*', 'gi');
+      if (re.test(out)) {
+        out = out.replace(re, ' ' + it.val + ' ');
+      } else {
+        missing.push(it.val);
+      }
+    });
+    out = out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([،.؛:!؟])/g, '$1').trim();
+    return { text: out, missing: missing };
+  }
+
+  function numbersReport(srcText, outText) {
+    var a = numList(srcText);
+    var b = numList(outText);
+    var missing = a.filter(function (n) { return b.indexOf(n) === -1; });
+    return { src: a, out: b, missing: missing };
+  }
+
+  function providerErrorText(err) {
+    var msg = String((err && err.message) || '');
+    var code = (msg.match(/HTTP (\d+)/) || [])[1] || '';
+    var short;
+    if (code === '400' || code === '401') { short = 'المفتاح مرفوض أو غير صحيح.'; }
+    else if (code === '403') { short = 'المفتاح مالوش صلاحية على الخدمة (الخدمة غالبًا مش مفعّلة على المشروع).'; }
+    else if (code === '404') { short = 'الموديل المطلوب مش متاح للمفتاح ده.'; }
+    else if (code === '429') { short = 'الحد المجاني اتعدّى مؤقتًا، جرّبي بعد شوية.'; }
+    else if (/رد فارغ/.test(msg)) { short = 'المزوّد رد برد فاضي.'; }
+    else { short = 'المزوّد ما ردّش بنجاح.'; }
+    return { short: short, tech: code ? ('HTTP ' + code) : 'خطأ اتصال' };
+  }
+
   async function neTranslate() {
     if (NE.busy) { return; }
     var text = $('ne-in').value.trim();
@@ -3503,7 +3563,9 @@ var MTI = (function () {
           engineLabel = 'مزوّد سحابي بمفتاحك (' + (NE_KEY.provider === 'groq' ? 'Groq' : 'Gemini') + ')';
         } catch (ce) {
           outs = [];
-          warn = 'المزوّد السحابي مش شغال (' + (ce && ce.message ? ce.message : 'خطأ') + ')، فاتعملت الترجمة بالمحرك المحلي.';
+          var pe = providerErrorText(ce);
+          warn = 'المزوّد السحابي مش شغال: ' + pe.short + ' فاتعملت الترجمة بالمحرك المحلي.';
+          $('ne-engine-text').textContent = 'التفصيلة التقنية: ' + pe.tech + '.';
         }
       }
       if (!outs.length) {
@@ -3518,8 +3580,10 @@ var MTI = (function () {
         $('ne-engine-text').textContent = 'المحرك جاهز على الجهاز، وبعد كده بيشتغل بدون إنترنت.';
         for (var i = 0; i < paras.length; i++) {
           neStatus('ترجمة الجزء ' + toAr(i + 1) + ' من ' + toAr(paras.length) + '…', 'busy');
-          var res = await pipe(paras[i].trim());
-          outs.push((res && res[0] && res[0].translation_text) ? res[0].translation_text : '');
+          var guard = protectNumbers(paras[i].trim());
+          var res = await pipe(guard.text);
+          var raw = (res && res[0] && res[0].translation_text) ? res[0].translation_text : '';
+          outs.push(restoreNumbers(raw, guard.map).text);
         }
         engineLabel = 'ترجمة عصبية داخل الجهاز (opus-mt)';
       }
@@ -3528,6 +3592,20 @@ var MTI = (function () {
       $('ne-out').value = outText;
       $('ne-out-card').hidden = false;
       $('ne-meta').textContent = 'المحرك: ' + engineLabel + ' · ' + toAr(text.length) + ' حرفًا';
+      var numRep = numbersReport(text, outText);
+      var numWarn = $('ne-num-warn');
+      if (numWarn) {
+        if (numRep.missing.length) {
+          numWarn.hidden = false;
+          numWarn.textContent = 'تنبيه: أرقام في الأصل مش موجودة في الترجمة — ' + numRep.missing.map(toAr).join('، ') + '. راجعيها وأضيفيها قبل النشر.';
+        } else if (numRep.src.length) {
+          numWarn.hidden = false;
+          numWarn.textContent = 'الأرقام كلها موجودة في الترجمة (' + toAr(numRep.src.length) + ').';
+        } else {
+          numWarn.hidden = true;
+          numWarn.textContent = '';
+        }
+      }
       NE.suggs = buildEditorialSuggestions(outText);
       renderNeSuggs();
       neStatus((warn ? warn + ' ' : '') + (NE.suggs.length
@@ -4135,7 +4213,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v5';
+  var SW_VER = 'mti-app-v6';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
