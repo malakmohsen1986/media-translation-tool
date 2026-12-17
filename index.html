@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="الترجمة الإعلامية">
-<meta name="application-name" content="الترجمة الإعلامية">
+<meta name="apple-mobile-web-app-title" content="منظومة الترجمة">
+<meta name="application-name" content="منظومة الترجمة">
 <style>
 :root{
   --paper:#f5f3ee;
@@ -368,6 +368,23 @@ textarea.ta-lg{min-height:230px}
 .privacy-notice strong{display:block;margin-bottom:4px;color:#7b3214;font-size:16px}
 .privacy-notice span{display:block}
 @media(max-width:520px){.privacy-notice{font-size:14px;padding:12px}.privacy-notice strong{font-size:15px}}
+
+/* ===== شريط التثبيت ===== */
+.install-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin:14px 0 0;box-shadow:var(--shadow)}
+.install-bar .btn-install{flex:1 1 220px;justify-content:center;font-size:15.5px;padding:12px 18px}
+.install-hint{margin:0;font-size:14px;color:var(--ink-soft);line-height:1.75}
+.install-done{display:inline-flex;align-items:center;gap:7px;font-size:14.5px;font-weight:700;color:var(--green)}
+.install-done::before{content:"✓";display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--green);color:#fff;font-size:12px}
+@media(max-width:520px){.install-bar{padding:11px 12px}.install-bar .btn-install{font-size:15px}}
+
+/* ===== مؤشر الاتصال ===== */
+.badge-net{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink-soft);white-space:nowrap}
+.badge-net .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(15,92,74,.12)}
+.badge-net[data-state="off"]{background:var(--red-tint);border-color:#e6c3bf;color:#8d3a2b}
+.badge-net[data-state="off"] .dot{background:var(--red);box-shadow:0 0 0 3px rgba(165,42,42,.14)}
+
+/* ===== تنبيه نوع المحرك ===== */
+.engine-warn{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--amber-tint);border:1px solid #e8d5a6;color:#6b4a12;font-size:14px;font-weight:600;line-height:1.75}
 </style>
 </head>
 <body>
@@ -379,10 +396,18 @@ textarea.ta-lg{min-height:230px}
         <h1 class="brand-logo"><svg class="brand-mark" role="img" aria-label="علامة منظومة الترجمة الإعلامية" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><g fill="none" stroke-width="9.5" stroke-linecap="square"><path d="M26 71 V31 L48 55" stroke="#F5F3EE"/><path d="M48 55 L70 31 V71" stroke="#A97A2F"/></g></svg></h1>
         <p>منظومة الترجمة الإعلامية. أداة عمل واحدة تترجم النص الأجنبي، وتصحح النص العربي، وتدقق الجودة، وتدير المصطلحات، وتجمع دليل الأسلوب.</p>
       </div>
-      <span class="badge-offline"><span class="dot"></span> الترجمة والمراجعة تحتاج إنترنت</span>
+      <span class="badge-net" id="net-badge" data-state="on"><span class="dot"></span><span id="net-text">متصل: الترجمة شغالة</span></span>
     </div>
   </div>
 </header>
+
+<div class="wrap">
+  <div class="install-bar" id="install-bar" hidden>
+    <button class="btn btn-primary btn-install" id="btn-install" type="button">ثبّت التطبيق على الموبايل</button>
+    <span class="install-done" id="install-done" hidden>التطبيق متثبت على جهازك</span>
+    <p class="install-hint" id="install-hint" hidden>التثبيت من قائمة المتصفح (⋮) ثم «إضافة إلى الشاشة الرئيسية».</p>
+  </div>
+</div>
 
 <nav class="tabs" aria-label="أقسام الأداة">
   <div class="wrap" role="tablist">
@@ -437,9 +462,9 @@ textarea.ta-lg{min-height:230px}
         </div>
       </div>
       <div class="checks" id="tr-opts">
-        <label><input type="checkbox" id="tr-ai" checked> ترجمة تحريرية بالذكاء الاصطناعي (أدق، أبطأ)</label>
+        <label><input type="checkbox" id="tr-ai" checked> ترجمة تحريرية بالذكاء الاصطناعي (أدق، وأبطأ: الخدمة المجانية محدودة)</label>
         <label><input type="checkbox" id="tr-post" checked> تصحيح عربي آلي بعد الترجمة</label>
-        <label><input type="checkbox" id="tr-gloss" checked> تطبيق مصطلحات القاموس</label>
+        <label><input type="checkbox" id="tr-gloss" checked> اقتراح مصطلحات القاموس تحت النص (تقبلينها أو ترفضينها)</label>
       </div>
       <div class="actions">
         <button class="btn btn-primary" id="btn-translate">ترجم النص</button>
@@ -452,6 +477,7 @@ textarea.ta-lg{min-height:230px}
 
     <div class="card" id="tr-out-card" hidden>
       <h3>الترجمة</h3>
+      <p class="engine-warn" id="tr-engine-warn" hidden></p>
       <p class="hint" id="tr-meta">تُعدّل الترجمة يدويًا قبل النسخ إن احتاجت.</p>
       <textarea id="tr-out" class="ta-lg" spellcheck="false" dir="auto"></textarea>
       <div class="stats" id="tr-score"></div>
@@ -463,6 +489,12 @@ textarea.ta-lg{min-height:230px}
         <button class="btn btn-ghost" id="btn-tr-speak">اسمع الترجمة</button>
       </div>
       <p class="note-mini">الترجمة الآلية مسودة محرر، والمراجعة البشرية هي التي تعتمد النص للنشر.</p>
+    </div>
+
+    <div class="card" id="tr-gloss-card" hidden>
+      <h3>اقتراحات القاموس</h3>
+      <p class="hint">اقتراحات للمراجعة فقط: مفيش أي كلمة بتتغير في النص قبل ما تقبليها بنفسك.</p>
+      <div id="tr-gloss-list"></div>
     </div>
 
     <div class="card" id="tr-hist-card">
@@ -655,7 +687,7 @@ textarea.ta-lg{min-height:230px}
         <h3>النتيجة</h3>
         <div class="score-row">
           <div class="ring" id="ring" style="--p:0">
-            <div class="num"><span id="score-num">0</span><small> / 100</small></div>
+            <div class="num"><span id="score-num">٠</span><small> / <span id="score-den">١٠٠</span></small></div>
           </div>
           <div class="score-meta">
             <p class="verdict" id="verdict">لم يُفحص بعد</p>
@@ -1060,7 +1092,8 @@ var MTI = (function () {
   }
 
   /* ================= قاموس المصطلحات ================= */
-  var STORAGE_KEY = 'malak_mti_glossary_v1';
+  var STORAGE_KEY = 'mti.glossary.v1';
+  var STORAGE_KEY_LEGACY = 'malak_mti_glossary_v1';
 
   var DEFAULT_GLOSSARY = [
     { source: 'press release', target: 'بيان صحفي', banned: ['نشرة صحفية'], note: 'الوثيقة الرسمية التي تصدرها جهة لإعلان موقف أو خبر' },
@@ -1093,7 +1126,7 @@ var MTI = (function () {
 
   function loadGlossary() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      var raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY_LEGACY);
       if (raw) {
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -1328,6 +1361,35 @@ var MTI = (function () {
     }
   }
 
+  var SPELL_RULES = [
+    { re: /(^|[\s،؛:«"])(هذة|هاذا|هاذه|هذى)(?![\u0600-\u06FF])/g, sev: 'error', rule: 'إملاء',
+      fix: 'هذه / هذا', msg: 'خطأ إملائي شائع في اسم الإشارة.' },
+    { re: /(^|[\s،؛:«"])(ان)(?=\s)/g, sev: 'error', rule: 'همزات',
+      fix: 'أن (أو إن حسب السياق)', msg: '«ان» بغير همزة في أول الكلمة.' },
+    { re: /(^|[\s،؛:«"])(الى|الذى|التى|اللذى|اللتى|اللذان|اللتان)(?![\u0600-\u06FF])/g, sev: 'error', rule: 'همزات',
+      fix: 'إلى / الذي / التي', msg: 'همزة أو ياء ناقصة في كلمة شائعة.' },
+    { re: /(^|[\s،؛:«"])(الف|اكثر|اهم|اول|اكبر|افضل|اعلن|اعلنت|اكد|اكدت|افاد|اشار|اضاف|اوضح|اسلوب|استاذ|اعضاء|اهداف)(?![\u0600-\u06FF])/g,
+      sev: 'error', rule: 'همزات', fix: 'همزة قطع في أول الكلمة', msg: 'همزة قطع ناقصة في أول الكلمة.' },
+    { re: /(^|[\s،؛:«"])(الاعلام|الاعلامى|الاعلامية|الادارى|الاكاديمى|الالكترونى|المصرى|العربى|الوطنى|الرسمى|السياسى|الاقتصادى|الاجتماعى|الرياضى|التعليمى|الصحفى|الرئيسى|السنوى|النهائى|القومى|الاقليمى|الاستراتيجى)(?![\u0600-\u06FF])/g,
+      sev: 'warning', rule: 'ياء', fix: 'كتابة آخر الكلمة ياءً', msg: 'كلمة تنتهي بألف مقصورة، والصواب كتابتها ياءً في الصحافة العربية.' }
+  ];
+
+  function findSpelling(text, notes) {
+    SPELL_RULES.forEach(function (r) {
+      var re = new RegExp(r.re.source, r.re.flags);
+      var m;
+      while ((m = re.exec(text)) !== null) {
+        var hit = m[m.length - 1] || m[0];
+        var at = m.index + m[0].lastIndexOf(hit);
+        pushNote(notes, {
+          index: at < 0 ? m.index : at, length: hit.length, sev: r.sev, rule: r.rule,
+          msg: r.msg, fix: r.fix, match: hit
+        });
+        if (re.lastIndex === m.index) { re.lastIndex++; }
+      }
+    });
+  }
+
   function lineOf(text, index) {
     var line = 1;
     for (var i = 0; i < index && i < text.length; i++) { if (text.charAt(i) === '\n') { line++; } }
@@ -1341,6 +1403,7 @@ var MTI = (function () {
     findRepeated(text, notes);
     findLongSentences(text, notes);
     findLatin(text, notes);
+    findSpelling(text, notes);
 
     notes.sort(function (a, b) { return a.index - b.index; });
     notes.forEach(function (n) { n.line = lineOf(text, n.index); });
@@ -1815,6 +1878,7 @@ var MTI = (function () {
     google: 'https://translate.googleapis.com/translate_a/single',
     lt: 'https://api.languagetool.org/v2/check',
     ai: 'https://text.pollinations.ai/openai',
+    aiModel: 'openai-fast',
     mymem: 'https://api.mymemory.translated.net/get',
     maxChunk: 4000,
     aiChunk: 3600,
@@ -1978,27 +2042,36 @@ var MTI = (function () {
     ];
   }
 
+  var AI_GATE = { nextAt: 0 };
+
   function aiCall(messages, onWait) {
     async function attempt(n) {
+      var gate = AI_GATE.nextAt - Date.now();
+      if (gate > 0) {
+        if (onWait) { onWait(gate); }
+        await sleep(gate);
+      }
       try {
         var j = await requestJson(TR.ai, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'openai', messages: messages, temperature: 0.2 })
+          body: JSON.stringify({ model: TR.aiModel, messages: messages, temperature: 0.2 })
         }, 120000);
         var c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
         if (!c || !String(c).trim()) { throw new Error('رد فارغ'); }
+        AI_GATE.nextAt = Date.now() + TR.aiGap;
         return cleanAiOutput(c);
       } catch (err) {
         var wait = 0;
         if (err && (err.status === 402 || err.status === 429)) {
           var txt = JSON.stringify(err.body || '');
-          var m = /(?:Retry after|wait)\s*(\d+)\s*s/i.exec(txt);
+          var m = /Retry after\s*(\d+)\s*s/i.exec(txt) || /wait\s*(\d+)\s*s/i.exec(txt);
           wait = m ? (parseInt(m[1], 10) * 1000 + 2500) : TR.aiGap;
         }
-        if (n < 1 && wait) {
+        if (wait) { AI_GATE.nextAt = Date.now() + wait; }
+        if (n < 2 && wait) {
           if (onWait) { onWait(wait); }
-          await sleep(Math.min(wait, 75000));
+          await sleep(Math.min(wait, 60000));
           return attempt(n + 1);
         }
         throw err;
@@ -2019,7 +2092,7 @@ var MTI = (function () {
     var out = [];
     for (var i = 0; i < chunks.length; i++) {
       if (onStep) { onStep(i + 1, chunks.length); }
-      if (i > 0) { await sleep(300); }
+      if (i > 0) { await sleep(Math.max(300, TR.aiGap)); }
       var piece = await aiCall(aiMessages('translate', chunks[i], sl, tl), onWait);
       if (tl === 'ar' && arabicRatio(piece) < 0.4) { throw new Error('رد غير عربي'); }
       out.push(piece);
@@ -2036,13 +2109,49 @@ var MTI = (function () {
     ['إنشاء الله', 'إن شاء الله', 0], ['انشاء الله', 'إن شاء الله', 0], ['ان شاء الله', 'إن شاء الله', 0],
     ['ماشاء الله', 'ما شاء الله', 0], ['إستخدام', 'استخدام', 0], ['إستمرار', 'استمرار', 0],
     ['إجتماع', 'اجتماع', 0], ['إنتشار', 'انتشار', 0], ['إعتماد', 'اعتماد', 0], ['إتحاد', 'اتحاد', 0],
-    ['إستثمار', 'استثمار', 0], ['إهتمام', 'اهتمام', 0], ['إحترام', 'احترام', 0]
+    ['إستثمار', 'استثمار', 0], ['إهتمام', 'اهتمام', 0], ['إحترام', 'احترام', 0],
+    /* همزات وألفات شائعة في الكتابة السريعة */
+    ['الف', 'ألف', 1], ['اكثر', 'أكثر', 1], ['اهم', 'أهم', 1], ['اول', 'أول', 1],
+    ['اكبر', 'أكبر', 1], ['افضل', 'أفضل', 1], ['اعلن', 'أعلن', 1], ['اعلنت', 'أعلنت', 1],
+    ['اكد', 'أكد', 1], ['اكدت', 'أكدت', 1], ['اكدوا', 'أكدوا', 1], ['افاد', 'أفاد', 1],
+    ['اشار', 'أشار', 1], ['اشارت', 'أشارت', 1], ['اضاف', 'أضاف', 1], ['اوضح', 'أوضح', 1],
+    ['اسلوب', 'أسلوب', 1], ['استاذ', 'أستاذ', 1], ['اعضاء', 'أعضاء', 1], ['اهداف', 'أهداف', 1],
+    ['اسبوع', 'أسبوع', 1], ['الاسبوع', 'الأسبوع', 1], ['الاول', 'الأول', 1], ['الاخير', 'الأخير', 1],
+    ['الاخيرة', 'الأخيرة', 1], ['الاولى', 'الأولى', 1], ['الاخرى', 'الأخرى', 1],
+    ['مسؤل', 'مسؤول', 1], ['مسئول', 'مسؤول', 1], ['مسئولة', 'مسؤولة', 1], ['شئون', 'شؤون', 1],
+    ['ان', 'أن', 0],
+    /* إعلام وإدارة: ألف مقصورة تُكتب ياءً */
+    ['الاعلام', 'الإعلام', 1], ['الاعلامى', 'الإعلامي', 1], ['الاعلامية', 'الإعلامية', 1],
+    ['اعلام', 'إعلام', 1], ['اعلامى', 'إعلامي', 1],
+    ['الادارى', 'الإداري', 1], ['الاكاديمى', 'الأكاديمي', 1], ['الالكترونى', 'الإلكتروني', 1],
+    ['المصرى', 'المصري', 1], ['العربى', 'العربي', 1], ['الوطنى', 'الوطني', 1], ['الرسمى', 'الرسمي', 1],
+    ['السياسى', 'السياسي', 1], ['الاقتصادى', 'الاقتصادي', 1], ['الاجتماعى', 'الاجتماعي', 1],
+    ['الرياضى', 'الرياضي', 1], ['التعليمى', 'التعليمي', 1], ['الصحفى', 'الصحفي', 1],
+    ['الرئيسى', 'الرئيسي', 1], ['السنوى', 'السنوي', 1], ['النهائى', 'النهائي', 1],
+    ['القومى', 'القومي', 1], ['الاقليمى', 'الإقليمي', 1], ['الاستراتيجى', 'الاستراتيجي', 1],
+    ['العالى', 'العالي', 1], ['النامى', 'النامي', 0], ['التنموى', 'التنموي', 1],
+    ['الاستثمارى', 'الاستثماري', 1], ['التجارى', 'التجاري', 1], ['الصناعى', 'الصناعي', 1],
+    ['الزراعى', 'الزراعي', 1], ['الخدمى', 'الخدمي', 1], ['المحلى', 'المحلي', 1],
+    ['الدولى', 'الدولي', 1], ['العالمى', 'العالمي', 1], ['الثقافى', 'الثقافي', 1],
+    ['الفنى', 'الفني', 1], ['الاساسى', 'الأساسي', 1], ['الوظيفى', 'الوظيفي', 1],
+    ['التكنولوجى', 'التكنولوجي', 1], ['الرقمى', 'الرقمي', 1], ['الحيوى', 'الحيوي', 1],
+    ['الاوروبى', 'الأوروبي', 1], ['الافريقى', 'الأفريقي', 1], ['الاسيوى', 'الآسيوي', 1],
+    ['الامريكى', 'الأمريكي', 1], ['الاهلى', 'الأهلي', 1],
+    ['اسابيع', 'أسابيع', 1], ['انتاج', 'إنتاج', 1]
   ];
+
+  var AR_LETTER = '\\u0621-\\u064A\\u064B-\\u0652\\u0670\\u0640';
+  /* كلمات صحيحة تنتهي بألف مقصورة: لا تُحوَّل إلى ياء */
+  var YA_KEEP = ['المستشف', 'المعن', 'المد', 'المستو', 'المنت', 'الأقص', 'الأدن', 'الأعل', 'الأول',
+    'الأخر', 'الكبر', 'الصغر', 'الدني', 'العلي', 'المثل', 'القصو', 'الأنث', 'الموت', 'الأسر',
+    'الجرح', 'المرض', 'الهد', 'الند', 'الصد', 'الهو', 'الرد', 'الذكر', 'الدعو', 'الفتو', 'النجو',
+    'التقو', 'الحلو', 'الشكو', 'المجر', 'المرم', 'الرؤ', 'المصطف', 'الشعراو', 'السلو', 'البلو', 'الغن',
+    'المحتو', 'القو', 'الأقو', 'الوسط', 'الموسيق', 'البشر', 'الحم', 'العم', 'المن', 'المرتض', 'العظم', 'الفضل', 'الأسم'];
 
   function fixWord(text, wrong, right, prefixes) {
     var esc = String(wrong).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     var pre = prefixes ? '([وفبلك]*)' : '()';
-    var re = new RegExp('(^|[^\\u0600-\\u06FF])' + pre + esc + '(?![\\u0600-\\u06FF])', 'g');
+    var re = new RegExp('(^|[^' + AR_LETTER + '])' + pre + esc + '(?![' + AR_LETTER + '])', 'g');
     return text.replace(re, function (m, p1, p2) { return p1 + (p2 || '') + right; });
   }
 
@@ -2068,11 +2177,16 @@ var MTI = (function () {
     rep(/[ \t]+$/gm, function () { return ''; }, 'مسافات');
     rep(/(^|[\s،؛؟!.])([\u0600-\u06FF]{2,})\s+\2(?=[\s،؛؟!.]|$)/g, function (m, p1, w) { return p1 + w; }, 'تكرار');
     rep(/"([^"\n]{1,200})"/g, function (m, p1) { return '«' + p1 + '»'; }, 'ترقيم');
+    rep(/(^|[\s،؛:«"])(ان)\s+(لم|لن|لا|كان|كنت|كنا|شاء|ارد|أرد)/g, function (m, p1, p2, p3) { return p1 + 'إن ' + p3; }, 'إملاء');
     AR_FIX.forEach(function (pair) {
       var before = t;
       t = fixWord(t, pair[0], pair[1], pair[2]);
       if (t !== before) { changes.push({ k: 'إملاء', from: pair[0], to: pair[1] }); }
     });
+    rep(/(^|[\s،؛:«"])(ال[\u0621-\u064A]{3,})ى(?=[\s،؛:!؟.»")\n]|$)/g, function (m, p1, p2) {
+      if (YA_KEEP.indexOf(p2) !== -1) { return m; }
+      return p1 + p2 + 'ي';
+    }, 'إملاء');
     rep(/(^|[^\u0600-\u06FF])([وف]?)([أا]?كد|[أا]?كدت|[أا]?كدوا|يؤكد|تؤكد)\s+على\s+/g, function (m, p1, p2, p3) { return p1 + p2 + p3 + ' '; }, 'نحو');
     rep(/(قال|قالت|قالوا|يقول|تقول)((?:\s+[\u0600-\u06FF]{2,}){0,2})\s+ب[أا]ن\s+/g, function (m, p1, p2) { return p1 + (p2 || '') + ' إن '; }, 'نحو');
     rep(/\n{3,}/g, function () { return '\n\n'; }, 'مسافات');
@@ -2514,6 +2628,112 @@ var MTI = (function () {
     container.innerHTML = out.join('');
   }
 
+  /* ---------- اقتراحات القاموس: بلا أي استبدال تلقائي ---------- */
+  var GLOSS_SUGG = [];
+
+  function normLoose(s) {
+    return String(s || '').replace(/^[\s«"']+/, '').replace(/[\s»"'.،؛:!؟]+$/, '').trim();
+  }
+
+  async function buildGlossSuggestions(outText, terms, sl, tl) {
+    var out = [];
+    if (!terms || !terms.length || !outText) { return out; }
+    var seenWord = {};
+    for (var i = 0; i < terms.length; i++) {
+      var e = terms[i];
+      if (!e || !e.target) { continue; }
+      var bannedHit = null;
+      (e.banned || []).forEach(function (b) {
+        if (bannedHit) { return; }
+        var bb = normLoose(b);
+        if (bb && bb !== e.target && outText.indexOf(bb) !== -1) {
+          bannedHit = { word: bb, why: 'صيغة مرفوضة في القاموس' };
+        }
+      });
+      if (bannedHit && !seenWord[bannedHit.word]) {
+        seenWord[bannedHit.word] = 1;
+        out.push({ source: e.source, target: e.target, word: bannedHit.word, why: bannedHit.why });
+        continue;
+      }
+      if (outText.indexOf(e.target) !== -1) { continue; }
+      var cands = [];
+      try {
+        var own = await termTranslation(e.source, sl, tl);
+        if (own) { cands.push(own); }
+      } catch (err) { /* بلا نت أو الخدمة رفضت: لا اقتراح */ }
+      var found = null;
+      for (var c = 0; c < cands.length && !found; c++) {
+        var cand = normLoose(cands[c]);
+        if (!cand || cand === e.target || cand.length < 3) { continue; }
+        var bare = cand.replace(/^ال/, '');
+        var variants = [cand, bare, 'ال' + bare];
+        for (var v = 0; v < variants.length && !found; v++) {
+          var vv = variants[v];
+          if (!vv || vv.length < 3) { continue; }
+          var span = findTermSpan(outText, vv);
+          if (span) {
+            var word = outText.slice(span.s, span.e);
+            if (word && word !== e.target && !seenWord[word]) {
+              found = { word: word, why: 'المعنى المعتمد في القاموس مختلف' };
+            }
+          }
+        }
+      }
+      if (found) {
+        seenWord[found.word] = 1;
+        out.push({ source: e.source, target: e.target, word: found.word, why: found.why });
+      }
+    }
+    return out;
+  }
+
+  function renderGlossSugg() {
+    var card = $('tr-gloss-card');
+    var box = $('tr-gloss-list');
+    if (!card || !box) { return; }
+    var live = [];
+    for (var i = 0; i < GLOSS_SUGG.length; i++) {
+      if (!GLOSS_SUGG[i].skipped) { live.push(i); }
+    }
+    if (!live.length) { card.hidden = true; box.innerHTML = ''; return; }
+    card.hidden = false;
+    box.innerHTML = live.map(function (i) {
+      var s = GLOSS_SUGG[i];
+      if (s.done) {
+        return '<div class="sugg applied"><div class="sugg-top"><span class="cat">قاموس</span>'
+          + '<span class="word">' + escapeHtml(s.word) + ' → ' + escapeHtml(s.target) + '</span>'
+          + '<span class="msg">اتبدلت</span></div></div>';
+      }
+      return '<div class="sugg">'
+        + '<div class="sugg-top"><span class="cat">قاموس</span>'
+        + '<span class="word">' + escapeHtml(s.word) + '</span></div>'
+        + '<p class="msg">«' + escapeHtml(s.source) + '» معتمد في القاموس كـ«' + escapeHtml(s.target) + '» — ' + escapeHtml(s.why) + '.</p>'
+        + '<div class="reps">'
+        + '<button class="btn btn-ghost btn-sm" type="button" data-gact="apply" data-gi="' + i + '">استبدال بـ«' + escapeHtml(s.target) + '»</button>'
+        + '<button class="btn btn-quiet btn-sm" type="button" data-gact="skip" data-gi="' + i + '">تجاهل</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function applyGlossSugg(i) {
+    var s = GLOSS_SUGG[i];
+    if (!s || s.done) { return; }
+    var box = $('tr-out');
+    var t = box.value;
+    var at = t.indexOf(s.word);
+    if (at === -1) {
+      s.skipped = true;
+      renderGlossSugg();
+      toast('الكلمة اتغيرت في النص، عدّليها يدويًا');
+      return;
+    }
+    box.value = t.slice(0, at) + s.target + t.slice(at + s.word.length);
+    s.done = true;
+    renderGlossSugg();
+    chips($('tr-score'), analyseOutput(box.value, $('tr-to').value));
+    toast('اتبدلت ✓');
+  }
+
   /* ---------- تنفيذ الترجمة ---------- */
   async function runTranslate() {
     if (TC.busy) { return; }
@@ -2537,6 +2757,11 @@ var MTI = (function () {
         return;
       }
     }
+    if (navigator.onLine === false) {
+      setStatus('tr-status', 'مفيش إنترنت دلوقتي. الترجمة بتحتاج اتصال — والتصحيح المحلي والقاموس ودليل الأسلوب ومدقق الجودة شغالين من غير نت.', 'err');
+      toast('مفيش إنترنت: الترجمة موقوفة');
+      return;
+    }
     var useAi = $('tr-ai').checked;
     var doPost = $('tr-post').checked;
     var doGloss = $('tr-gloss').checked;
@@ -2547,6 +2772,7 @@ var MTI = (function () {
     setStatus('tr-status', 'جارٍ الترجمة…<span class="spin"></span>', 'busy');
     var engineName = '';
     var warn = '';
+    var aiFailed = false;
     var result = '';
     var termPlan = null;
     var srcText = text;
@@ -2565,10 +2791,10 @@ var MTI = (function () {
           }, function (i, total) {
             if (total > 1) { setStatus('tr-status', 'الجزء ' + toAr(i) + ' من ' + toAr(total) + '…<span class="spin"></span>', 'busy'); }
           });
-          engineName = 'ترجمة تحريرية (ذكاء اصطناعي)';
+          engineName = 'ترجمة تحريرية بالذكاء الاصطناعي';
         } catch (e) {
-          warn = 'تعذرت الترجمة التحريرية الآن، فاستُخدمت الترجمة السريعة.';
-          useAi = false;
+          aiFailed = true;
+          warn = 'الترجمة التحريرية مش متاحة دلوقتي (حد الخدمة المجانية)، واللي تحت ده ناتج ترجمة آلية سريعة مش ترجمة تحريرية.';
         }
       }
       if (!result) {
@@ -2576,33 +2802,33 @@ var MTI = (function () {
           if (total > 1) { setStatus('tr-status', 'ترجمة الجزء ' + toAr(i) + ' من ' + toAr(total) + '…<span class="spin"></span>', 'busy'); }
         });
         result = r1.text;
-        engineName = r1.engine;
+        engineName = r1.engine + (aiFailed ? ' — ترجمة آلية احتياطية' : ' — ترجمة آلية سريعة');
         if (r1.partial) { warn = 'بعض الأجزاء لم تُترجم لتعذر الاتصال، ويُراجع النص قبل النسخ.'; }
       }
       var notes = [];
-      if (termPlan && termPlan.length) {
-        var rg = await applyGlossaryToOutput(result, termPlan, sl, tl);
-        result = rg.text;
-        if (rg.applied.length) { notes.push('طُبّق ' + toAr(rg.applied.length) + ' مصطلحًا معتمدًا من القاموس'); }
-        if (rg.missed.length) {
-          notes.push('لم يُثبَّت ' + toAr(rg.missed.length) + ' مصطلحًا (' +
-            rg.missed.slice(0, 2).map(function (m) { return '«' + m.source + '»'; }).join('، ') +
-            ')، أضيفي صيغته المرفوضة إلى القاموس');
-        }
-      }
-      if (doGloss) {
-        var g = applyGlossaryTerms(result);
-        result = g.text;
-        if (g.applied.length) { notes.push('صُحّحت ' + toAr(g.applied.length) + ' صيغة مرفوضة'); }
-      }
       if (doPost) {
         var lc = localCorrect(result);
         result = lc.text;
         if (lc.changes.length) { notes.push('صُحّح ' + toAr(lc.changes.length) + ' موضعًا آليًا'); }
       }
+      GLOSS_SUGG = [];
+      if (doGloss) {
+        try { GLOSS_SUGG = await buildGlossSuggestions(result, termPlan, sl, tl); } catch (e) { GLOSS_SUGG = []; }
+        if (GLOSS_SUGG.length) {
+          notes.push('اقتراح ' + toAr(GLOSS_SUGG.length) + ' مصطلحات تحت النص');
+        }
+      }
       TC.trOriginal = text;
       $('tr-out').value = result;
       $('tr-out-card').hidden = false;
+      var warnBox = $('tr-engine-warn');
+      if (warnBox) {
+        warnBox.hidden = !aiFailed;
+        warnBox.textContent = aiFailed
+          ? 'تنبيه: الناتج ده ترجمة آلية سريعة احتياطية، مش ترجمة تحريرية. راجعيه تحريريًا قبل النشر.'
+          : '';
+      }
+      renderGlossSugg();
       var secs = ((Date.now() - t0) / 1000).toFixed(0);
       $('tr-meta').textContent = 'المحرك: ' + engineName + ' · ' + toAr(text.length) + ' حرفًا في ' + toAr(secs) + ' ثانية'
         + (notes.length ? ' · ' + notes.join(' · ') : '');
@@ -2621,6 +2847,9 @@ var MTI = (function () {
       $('tr-out-card').hidden = true;
       $('tr-score').innerHTML = '';
       $('tr-meta').textContent = 'لا ناتج لهذه المحاولة.';
+      GLOSS_SUGG = [];
+      renderGlossSugg();
+      if ($('tr-engine-warn')) { $('tr-engine-warn').hidden = true; }
       setStatus('tr-status', msg, 'err');
     } finally {
       TC.busy = false;
@@ -2799,6 +3028,17 @@ var MTI = (function () {
 
     var btnTr = $('btn-translate');
     if (btnTr) { btnTr.addEventListener('click', runTranslate); }
+    var glossList = $('tr-gloss-list');
+    if (glossList) {
+      glossList.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('button[data-gact]') : null;
+        if (!b) { return; }
+        var i = parseInt(b.getAttribute('data-gi'), 10);
+        if (isNaN(i)) { return; }
+        if (b.getAttribute('data-gact') === 'apply') { applyGlossSugg(i); }
+        else if (GLOSS_SUGG[i]) { GLOSS_SUGG[i].skipped = true; renderGlossSugg(); }
+      });
+    }
     var trIn = $('tr-in');
     if (trIn) {
       trIn.addEventListener('keydown', function (ev) {
@@ -2821,6 +3061,9 @@ var MTI = (function () {
         $('tr-in').value = '';
         $('tr-out').value = '';
         $('tr-out-card').hidden = true;
+        GLOSS_SUGG = [];
+        renderGlossSugg();
+        if ($('tr-engine-warn')) { $('tr-engine-warn').hidden = true; }
         setStatus('tr-status', '');
       });
     }
@@ -2945,10 +3188,103 @@ var MTI = (function () {
     }
   }
 
+  /* ---------- تثبيت التطبيق ---------- */
+  var INSTALL = { evt: null, done: false };
+
+  function isStandalone() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) { return true; }
+      if (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) { return true; }
+      return window.navigator.standalone === true;
+    } catch (e) { return false; }
+  }
+
+  function paintInstall() {
+    var bar = $('install-bar');
+    if (!bar) { return; }
+    var btn = $('btn-install');
+    var hint = $('install-hint');
+    var done = $('install-done');
+    bar.hidden = false;
+    if (INSTALL.done || isStandalone()) {
+      if (btn) { btn.hidden = true; }
+      if (hint) { hint.hidden = true; }
+      if (done) { done.hidden = false; }
+      return;
+    }
+    if (done) { done.hidden = true; }
+    if (INSTALL.evt) {
+      if (btn) { btn.hidden = false; }
+      if (hint) { hint.hidden = true; }
+    } else {
+      if (btn) { btn.hidden = true; }
+      if (hint) { hint.hidden = false; }
+    }
+  }
+
+  function initInstall() {
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      INSTALL.evt = e;
+      INSTALL.done = false;
+      paintInstall();
+    });
+    window.addEventListener('appinstalled', function () {
+      INSTALL.evt = null;
+      INSTALL.done = true;
+      paintInstall();
+      toast('تم تثبيت التطبيق على جهازك');
+    });
+    var btn = $('btn-install');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var e = INSTALL.evt;
+        if (!e) { paintInstall(); return; }
+        try {
+          e.prompt();
+          var p = e.userChoice;
+          if (p && p.then) {
+            p.then(function (ch) {
+              if (ch && ch.outcome === 'accepted') { INSTALL.done = true; }
+              INSTALL.evt = null;
+              paintInstall();
+            });
+          } else {
+            INSTALL.evt = null;
+            paintInstall();
+          }
+        } catch (err) {
+          INSTALL.evt = null;
+          paintInstall();
+        }
+      });
+    }
+    paintInstall();
+    setTimeout(paintInstall, 2500);
+  }
+
+  /* ---------- مؤشر الاتصال ---------- */
+  function paintNet() {
+    var b = $('net-badge');
+    var t = $('net-text');
+    if (!b || !t) { return; }
+    var on = navigator.onLine !== false;
+    b.setAttribute('data-state', on ? 'on' : 'off');
+    t.textContent = on ? 'متصل: الترجمة شغالة' : 'غير متصل: الترجمة موقوفة';
+  }
+
+  function initNetStatus() {
+    window.addEventListener('online', paintNet);
+    window.addEventListener('offline', paintNet);
+    paintNet();
+  }
+
   function init() {
     loadGlossary();
     renderGlossaryTable();
     initTranslateCorrect();
+    initInstall();
+    initNetStatus();
     var inFrame = false;
     try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
     if (window.location.protocol === 'file:' || inFrame) {
@@ -3235,7 +3571,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v2';
+  var SW_VER = 'mti-app-v3';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
