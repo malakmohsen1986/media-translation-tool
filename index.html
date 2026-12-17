@@ -3513,6 +3513,22 @@ var MTI = (function () {
     return { text: out, missing: missing };
   }
 
+  /* المحرك المحلي بيطلع أرقام بشكل رموز زي NTNNNNN أو NTN1N بدل الرقم.
+     بندرّها على أرقام الأصل بالترتيب، والباقي بيتفحص بعد كده. */
+  function fixNumTokens(outText, srcText) {
+    var src = numList(srcText);
+    var idx = 0;
+    var hits = 0;
+    var fixed = String(outText || '').replace(/(^|[^A-Za-z0-9])NT[A-Za-z0-9]{0,12}N(?=[^A-Za-z0-9]|$)/g,
+      function (all, pre) {
+        hits++;
+        if (idx < src.length) { return pre + src[idx++]; }
+        return pre;
+      });
+    fixed = fixed.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([،.؛:!؟])/g, '$1').trim();
+    return { text: fixed, hits: hits, restored: idx };
+  }
+
   function numbersReport(srcText, outText) {
     var a = numList(srcText);
     var b = numList(outText);
@@ -3590,10 +3606,13 @@ var MTI = (function () {
         engineLabel = 'ترجمة عصبية داخل الجهاز (opus-mt)';
       }
       var outText = outs.join('\n\n').trim();
+      var ntFix = fixNumTokens(outText, text);
+      if (ntFix.restored) { outText = ntFix.text; }
       $('ne-src').textContent = text;
       $('ne-out').value = outText;
       $('ne-out-card').hidden = false;
-      $('ne-meta').textContent = 'المحرك: ' + engineLabel + ' · ' + toAr(text.length) + ' حرفًا';
+      $('ne-meta').textContent = 'المحرك: ' + engineLabel + ' · ' + toAr(text.length) + ' حرفًا'
+        + (ntFix.restored ? ' · اتصلّح ' + toAr(ntFix.restored) + ' رقمًا كان طالع رموز' : '');
       var numRep = numbersReport(text, outText);
       var numWarn = $('ne-num-warn');
       if (numWarn) {
@@ -4228,7 +4247,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v9';
+  var SW_VER = 'mti-app-v10';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
