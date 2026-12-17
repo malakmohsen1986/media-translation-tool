@@ -468,6 +468,7 @@ textarea.ta-lg{min-height:230px}
         <label><input type="checkbox" id="tr-post" checked> تصحيح عربي آلي بعد الترجمة</label>
         <label><input type="checkbox" id="tr-gloss" checked> اقتراح مصطلحات القاموس تحت النص (تقبلينها أو ترفضينها)</label>
       </div>
+      <p class="hint" id="tr-ai-note" hidden></p>
       <div class="actions">
         <button class="btn btn-primary" id="btn-translate">ترجم النص</button>
         <button class="btn btn-ghost" id="btn-tr-sample">نص تجريبي</button>
@@ -2045,9 +2046,41 @@ var MTI = (function () {
   }
 
   var AI_GATE = { nextAt: 0 };
+  var AI_COOL_KEY = 'mti.ai.v1';
+  var AI_COOL = { until: 0 };
+  try {
+    var savedCool = JSON.parse(localStorage.getItem(AI_COOL_KEY) || 'null');
+    if (savedCool && savedCool.until && savedCool.until > Date.now()) { AI_COOL.until = savedCool.until; }
+  } catch (e) { /* تخزين غير متاح */ }
+
+  function aiCooling() { return AI_COOL.until > Date.now(); }
+
+  function setAiCool(ms) {
+    AI_COOL.until = Date.now() + ms;
+    try { localStorage.setItem(AI_COOL_KEY, JSON.stringify({ until: AI_COOL.until })); } catch (e) {}
+    paintAiNote();
+  }
+
+  function paintAiNote() {
+    var n = $('tr-ai-note');
+    if (!n) { return; }
+    if (aiCooling()) {
+      var mins = Math.max(1, Math.round((AI_COOL.until - Date.now()) / 60000));
+      n.hidden = false;
+      n.textContent = 'خدمة الترجمة التحريرية المجانية متوقفة دلوقتي، والترجمة شغالة آلية سريعة + تصحيح آلي. جرّبيها تاني بعد ' + toAr(mins) + ' دقيقة.';
+    } else {
+      n.hidden = true;
+      n.textContent = '';
+    }
+  }
 
   function aiCall(messages, onWait) {
     async function attempt(n) {
+      if (aiCooling()) {
+        var coolErr = new Error('خدمة الترجمة التحريرية متوقفة مؤقتًا');
+        coolErr.cooldown = true;
+        throw coolErr;
+      }
       var gate = AI_GATE.nextAt - Date.now();
       if (gate > 0) {
         if (onWait) { onWait(gate); }
@@ -2076,6 +2109,7 @@ var MTI = (function () {
           await sleep(Math.min(wait, 60000));
           return attempt(n + 1);
         }
+        if (err && (err.status === 400 || err.status === 402 || err.status === 429)) { setAiCool(15 * 60 * 1000); }
         throw err;
       }
     }
@@ -2785,6 +2819,11 @@ var MTI = (function () {
       termPlan = buildTermPlan(text);
     }
     try {
+      if (useAi && aiCooling()) {
+        aiFailed = true;
+        useAi = false;
+        warn = 'خدمة الترجمة التحريرية متوقفة دلوقتي (المزوّد المجاني رد بخطأ)، واللي تحت ده ترجمة آلية سريعة + تصحيح آلي، مش ترجمة تحريرية.';
+      }
       if (useAi) {
         try {
           setStatus('tr-status', 'الترجمة التحريرية جارية… قد تستغرق من ١٠ إلى ٤٠ ثانية.<span class="spin"></span>', 'busy');
@@ -2856,6 +2895,7 @@ var MTI = (function () {
     } finally {
       TC.busy = false;
       busyBtn(btn, false, 'ترجم النص');
+      paintAiNote();
     }
   }
 
@@ -3287,6 +3327,7 @@ var MTI = (function () {
     initTranslateCorrect();
     initInstall();
     initNetStatus();
+    paintAiNote();
     var inFrame = false;
     try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
     if (window.location.protocol === 'file:' || inFrame) {
