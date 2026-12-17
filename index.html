@@ -3483,7 +3483,7 @@ var MTI = (function () {
   function numList(text) {
     var m = String(text || '').match(NUM_RE) || [];
     var out = [];
-    m.forEach(function (n) { var v = normDigits(n); if (out.indexOf(v) === -1) { out.push(v); } });
+    m.forEach(function (n) { var v = normDigits(n).replace(/,/g, ''); if (out.indexOf(v) === -1) { out.push(v); } });
     return out;
   }
 
@@ -4247,7 +4247,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v12';
+  var SW_VER = 'mti-app-v13';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
