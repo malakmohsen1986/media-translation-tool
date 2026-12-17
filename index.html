@@ -3517,7 +3517,8 @@ var MTI = (function () {
     var a = numList(srcText);
     var b = numList(outText);
     var missing = a.filter(function (n) { return b.indexOf(n) === -1; });
-    return { src: a, out: b, missing: missing };
+    var extra = b.filter(function (n) { return a.indexOf(n) === -1; });
+    return { src: a, out: b, missing: missing, extra: extra };
   }
 
   function providerErrorText(err) {
@@ -3596,9 +3597,16 @@ var MTI = (function () {
       var numRep = numbersReport(text, outText);
       var numWarn = $('ne-num-warn');
       if (numWarn) {
-        if (numRep.missing.length) {
+        if (numRep.missing.length || numRep.extra.length) {
+          var parts = [];
+          if (numRep.missing.length) {
+            parts.push('أرقام في الأصل مش موجودة في الترجمة — ' + numRep.missing.map(toAr).join('، ') + '.');
+          }
+          if (numRep.extra.length) {
+            parts.push('وأرقام ظهرت في الترجمة ومش في الأصل — ' + numRep.extra.map(toAr).join('، ') + ' (غالبًا المحرك غلط فيها).');
+          }
           numWarn.hidden = false;
-          numWarn.textContent = 'تنبيه: أرقام في الأصل مش موجودة في الترجمة — ' + numRep.missing.map(toAr).join('، ') + '. راجعيها وأضيفيها قبل النشر.';
+          numWarn.textContent = 'تنبيه: ' + parts.join(' ') + ' راجعيها وأصلحيها قبل النشر.';
         } else if (numRep.src.length) {
           numWarn.hidden = false;
           numWarn.textContent = 'الأرقام كلها موجودة في الترجمة (' + toAr(numRep.src.length) + ').';
@@ -4220,7 +4228,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v8';
+  var SW_VER = 'mti-app-v9';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
