@@ -3485,6 +3485,7 @@ var MTI = (function () {
     return out;
   }
 
+  /* المكانِلات (NN0NN) جرّبناها وفشلت: الموديل قراها أرقام وخرّب التاريخ، فبقى الفحص بعد الترجمة هو الضمانة. */
   function protectNumbers(text) {
     var map = [];
     var out = String(text).replace(NUM_RE, function (m) {
@@ -3580,10 +3581,8 @@ var MTI = (function () {
         $('ne-engine-text').textContent = 'المحرك جاهز على الجهاز، وبعد كده بيشتغل بدون إنترنت.';
         for (var i = 0; i < paras.length; i++) {
           neStatus('ترجمة الجزء ' + toAr(i + 1) + ' من ' + toAr(paras.length) + '…', 'busy');
-          var guard = protectNumbers(paras[i].trim());
-          var res = await pipe(guard.text);
-          var raw = (res && res[0] && res[0].translation_text) ? res[0].translation_text : '';
-          outs.push(restoreNumbers(raw, guard.map).text);
+          var res = await pipe(paras[i].trim());
+          outs.push((res && res[0] && res[0].translation_text) ? res[0].translation_text : '');
         }
         engineLabel = 'ترجمة عصبية داخل الجهاز (opus-mt)';
       }
@@ -4213,7 +4212,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v6';
+  var SW_VER = 'mti-app-v7';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
