@@ -379,6 +379,15 @@ textarea.ta-lg{min-height:230px}
 
 [hidden]{display:none !important}
 
+/* ===== المحرك التحريري داخل الجهاز ===== */
+.ne-engine{margin:10px 0 6px}
+.ne-bar{height:8px;border-radius:999px;background:var(--green-tint);overflow:hidden;margin-bottom:6px}
+.ne-bar>span{display:block;height:100%;width:0;background:var(--green);transition:width .25s ease}
+.ne-review{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:10px}
+@media(min-width:720px){.ne-review{grid-template-columns:1fr 1fr}}
+.ne-col h4{margin:0 0 6px;font-size:14px;color:var(--ink-soft);font-weight:700}
+.ne-box{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-2);padding:10px 12px;font-size:15.5px;line-height:1.9;max-height:300px;overflow:auto;white-space:pre-wrap}
+
 /* ===== مؤشر الاتصال ===== */
 .badge-net{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink-soft);white-space:nowrap}
 .badge-net .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(15,92,74,.12)}
@@ -434,6 +443,7 @@ textarea.ta-lg{min-height:230px}
     <button class="mode-btn" data-mode="translate" role="tab" aria-selected="true">ترجمة فورية</button>
     <button class="mode-btn" data-mode="correct" role="tab" aria-selected="false">تصحيح عربي</button>
     <button class="mode-btn" data-mode="classic" role="tab" aria-selected="false">بناء تعليمات</button>
+    <button class="mode-btn" data-mode="engine" role="tab" aria-selected="false">محرك تحريري</button>
   </div>
 
   <!-- مسار الترجمة -->
@@ -560,6 +570,71 @@ textarea.ta-lg{min-height:230px}
   </div>
 
   <!-- مسار بناء التعليمات -->
+  <div class="mode-pane" id="mode-engine" hidden>
+    <div class="card">
+      <h3>ترجمة تحريرية داخل الجهاز</h3>
+      <p class="hint">محرك ترجمة عصبي بيشتغل جوه المتصفح نفسه: بدون مفتاح وبدون حساب، وبعد أول تحميل بيشتغل أوفلاين. أول مرة بس بينزّل الموديل (حوالي ١١٢ ميجا للاتجاه الواحد) على واي فاي، وبيفضل محفوظ على الجهاز.</p>
+      <div class="grid">
+        <div class="field">
+          <label for="ne-from">من</label>
+          <select id="ne-from">
+            <option value="en">الإنجليزية</option>
+            <option value="ar">العربية</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ne-to">إلى</label>
+          <select id="ne-to">
+            <option value="ar">العربية</option>
+            <option value="en">الإنجليزية</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="ne-in">النص الأصلي</label>
+        <textarea id="ne-in" class="ta-lg" spellcheck="false" placeholder="يُلصق النص الأجنبي هنا، ثم يُضغط «ترجم بجوه الجهاز»."></textarea>
+      </div>
+      <div class="ne-engine" id="ne-engine" hidden>
+        <div class="ne-bar"><span id="ne-bar-fill"></span></div>
+        <p class="hint" id="ne-engine-text"></p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" id="ne-run">ترجم بجوه الجهاز</button>
+        <button class="btn btn-ghost" id="ne-sample">نص تجريبي</button>
+        <button class="btn btn-quiet" id="ne-clear">مسح</button>
+      </div>
+      <p class="status-line" id="ne-status" hidden></p>
+    </div>
+
+    <div class="card" id="ne-out-card" hidden>
+      <h3>المراجعة</h3>
+      <p class="hint" id="ne-meta"></p>
+      <div class="ne-review">
+        <div class="ne-col">
+          <h4>الأصل</h4>
+          <div class="ne-box" id="ne-src"></div>
+        </div>
+        <div class="ne-col">
+          <h4>الترجمة (قابلة للتعديل)</h4>
+          <textarea id="ne-out" class="ta-lg" dir="auto" spellcheck="false"></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="ne-copy">نسخ الترجمة</button>
+        <button class="btn btn-ghost" id="ne-qa">افحص في مدقق الجودة</button>
+      </div>
+    </div>
+
+    <div class="card" id="ne-sugg-card" hidden>
+      <h3>تعديلات تحريرية مقترحة</h3>
+      <p class="hint">كل تعديل معاه سببه، ومفيش حاجة بتتغير في النص قبل ما تقبليها.</p>
+      <div class="actions" style="margin-bottom:10px">
+        <button class="btn btn-ghost btn-sm" id="ne-accept-all">اقبل الكل</button>
+      </div>
+      <div id="ne-sugg-list"></div>
+    </div>
+  </div>
+
   <div class="mode-pane" id="mode-classic" hidden>
 
     <div class="card">
@@ -3071,7 +3146,7 @@ var MTI = (function () {
     Array.prototype.forEach.call(btns, function (b) {
       b.setAttribute('aria-selected', b.getAttribute('data-mode') === name ? 'true' : 'false');
     });
-    ['translate', 'correct', 'classic'].forEach(function (k) {
+    ['translate', 'correct', 'classic', 'engine'].forEach(function (k) {
       var el = $('mode-' + k);
       if (el) { el.hidden = k !== name; }
     });
@@ -3244,6 +3319,228 @@ var MTI = (function () {
     }
   }
 
+  /* ================= المحرك التحريري داخل الجهاز ================= */
+  var NE = {
+    pipe: null, dir: '', busy: false,
+    cdn: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5',
+    models: { 'en-ar': 'Xenova/opus-mt-en-ar', 'ar-en': 'Xenova/opus-mt-ar-en' },
+    suggs: []
+  };
+
+  function neStatus(msg, cls) { setStatus('ne-status', msg, cls); }
+
+  async function neLoad(dir, onProgress) {
+    if (NE.pipe && NE.dir === dir) { return NE.pipe; }
+    var mod = await import(NE.cdn);
+    try { mod.env.allowLocalModels = false; } catch (e) {}
+    NE.pipe = await mod.pipeline('translation', NE.models[dir], { dtype: 'q8', progress_callback: onProgress });
+    NE.dir = dir;
+    return NE.pipe;
+  }
+
+  async function neTranslate() {
+    if (NE.busy) { return; }
+    var text = $('ne-in').value.trim();
+    if (!text) { toast('يُلصق النص المطلوب ترجمته أولًا'); $('ne-in').focus(); return; }
+    var from = $('ne-from').value;
+    var to = $('ne-to').value;
+    if (from === to) { toast('اختاري لغتين مختلفتين'); return; }
+    var dir = from + '-' + to;
+    NE.busy = true;
+    busyBtn($('ne-run'), true, 'جارٍ الترجمة');
+    $('ne-engine').hidden = false;
+    neStatus('جارٍ تجهيز المحرك على الجهاز…', 'busy');
+    try {
+      var pipe = await neLoad(dir, function (d) {
+        var pct = Math.max(0, Math.min(100, Math.round(d && d.progress ? d.progress : 0)));
+        $('ne-bar-fill').style.width = pct + '%';
+        var file = (d && d.file) ? String(d.file).split('/').pop() : '';
+        $('ne-engine-text').textContent = 'تحميل الموديل: ' + toAr(pct) + '٪' + (file ? ' — ' + file : '');
+      });
+      $('ne-bar-fill').style.width = '100%';
+      $('ne-engine-text').textContent = 'المحرك جاهز على الجهاز، وبعد كده بيشتغل بدون إنترنت.';
+      var paras = text.split(/\n{2,}/).filter(function (x) { return x.trim(); });
+      var outs = [];
+      for (var i = 0; i < paras.length; i++) {
+        neStatus('ترجمة الجزء ' + toAr(i + 1) + ' من ' + toAr(paras.length) + '…', 'busy');
+        var res = await pipe(paras[i].trim());
+        outs.push((res && res[0] && res[0].translation_text) ? res[0].translation_text : '');
+      }
+      var outText = outs.join('\n\n').trim();
+      $('ne-src').textContent = text;
+      $('ne-out').value = outText;
+      $('ne-out-card').hidden = false;
+      $('ne-meta').textContent = 'المحرك: ترجمة عصبية داخل الجهاز (opus-mt) · بدون مفتاح وبدون إنترنت بعد التحميل · ' + toAr(text.length) + ' حرفًا';
+      NE.suggs = buildEditorialSuggestions(outText);
+      renderNeSuggs();
+      neStatus(NE.suggs.length ? ('تمت الترجمة، وفيه ' + toAr(NE.suggs.length) + ' تعديل تحريري مقترح تحت.') : 'تمت الترجمة، ومفيش تعديلات تحريرية مقترحة.', 'ok');
+      $('ne-out-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      neStatus('تعذر تشغيل المحرك: ' + (e && e.message ? e.message : 'خطأ غير معروف') + ' — أول تحميل محتاج إنترنت.', 'err');
+    } finally {
+      NE.busy = false;
+      busyBtn($('ne-run'), false, 'ترجم بجوه الجهاز');
+    }
+  }
+
+  /* قواعد الطبقة التحريرية: كل قاعدة بتقترح بديل وسبب، وما بتغيّرش حاجة لوحدها */
+  var NE_TA = [['مشكله', 'مشكلة'], ['تجربه', 'تجربة'], ['دوله', 'دولة'], ['لجنه', 'لجنة'],
+    ['خطه', 'خطة'], ['منطقه', 'منطقة'], ['شركه', 'شركة'], ['وزاره', 'وزارة'], ['جامعه', 'جامعة'],
+    ['كليه', 'كلية'], ['مؤسسه', 'مؤسسة'], ['هيئه', 'هيئة'], ['لائحه', 'لائحة'], ['مسابقه', 'مسابقة'],
+    ['نتيجه', 'نتيجة'], ['دراسه', 'دراسة'], ['فكره', 'فكرة'], ['تجمعات', 'تجمعات']];
+
+  var NE_PHRASES = [
+    { from: 'من أجل أن', to: 'لكي', why: 'صيغة أطول من اللازم؛ «لكي» أوضح وأقصر.' },
+    { from: 'في الوقت الحالي', to: 'حاليًا', why: 'تركيب طويل، والمصدر العربي المكافئ كلمة واحدة.' },
+    { from: 'بالإضافة إلى ذلك', to: 'كما', why: 'حشو انتقالي، ويُستغنى عنه بأداة عطف واحدة.' },
+    { from: 'قام بـ', to: '', why: 'حشو: يُحذف «قام بـ» ويأتي الفعل مباشرة.' }
+  ];
+
+  function buildEditorialSuggestions(text) {
+    var out = [];
+    var seen = {};
+    function add(word, replacement, kind, reason) {
+      if (!word || !replacement || word === replacement) { return; }
+      if (text.indexOf(word) === -1) { return; }
+      var key = word + '|' + replacement;
+      if (seen[key]) { return; }
+      seen[key] = 1;
+      out.push({ word: word, rep: replacement, kind: kind, reason: reason });
+    }
+    var MAP = {};
+    AR_FIX.concat(SHORT_PAIRS).forEach(function (pair) { if (pair && pair[0] && pair[1]) { MAP[pair[0]] = pair[1]; } });
+    NE_TA.forEach(function (pair) { MAP[pair[0]] = pair[1]; });
+    Object.keys(MAP).forEach(function (wrong) {
+      var re = new RegExp('(^|[^' + AR_LETTER + '])' + wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![' + AR_LETTER + '])');
+      if (re.test(text)) {
+        add(wrong, MAP[wrong], 'إملاء', 'صيغة إملائية شائعة، والصواب «' + MAP[wrong] + '».');
+      }
+    });
+    if (/[\u0600-\u06FF]\s*,/.test(text)) { add(',', '،', 'ترقيم', 'علامة ترقيم إنجليزية داخل نص عربي.'); }
+    if (/ {2,}/.test(text)) { add('  ', ' ', 'مسافات', 'مسافات مزدوجة داخل النص.'); }
+    NE_PHRASES.forEach(function (r) {
+      if (text.indexOf(r.from) !== -1) { add(r.from, r.to, 'ركيك', r.why); }
+    });
+    (glossary || []).forEach(function (e) {
+      if (!e || !e.target) { return; }
+      (e.banned || []).forEach(function (b) {
+        if (b && text.indexOf(b) !== -1) {
+          add(b, e.target, 'قاموس', '«' + e.source + '» معتمد في القاموس كـ«' + e.target + '».');
+        }
+      });
+    });
+    /* جمل طويلة: اقتراح تقسيم عند أقرب رابط بعد منتصف الجملة */
+    var sentRe = /[^.!؟\n]+[.!؟]?/g, m;
+    while ((m = sentRe.exec(text)) !== null) {
+      var seg = m[0].trim();
+      var words = seg.match(/[\u0600-\u06FF]+/g) || [];
+      if (words.length < 34) { continue; }
+      var cut = seg.search(/(،|؛| و| بينما| حيث| كما| في حين)/g);
+      var idx2 = seg.length > 2 ? Math.floor(seg.length * 0.45) : 0;
+      var pivot = cut > idx2 ? cut : idx2;
+      var head = seg.slice(0, pivot).trim().replace(/[،؛]$/, '');
+      var tail = seg.slice(pivot).replace(/^[\s،؛]+/, '').trim();
+      if (!head || !tail) { continue; }
+      add(seg, head + '. ' + tail, 'جملة طويلة',
+        'الجملة ' + toAr(words.length) + ' كلمة؛ التقسيم لجملهتين أقصر يسهّل القراءة.');
+      break;
+    }
+    return out;
+  }
+
+  function renderNeSuggs() {
+    var card = $('ne-sugg-card');
+    var box = $('ne-sugg-list');
+    if (!card || !box) { return; }
+    var live = [];
+    NE.suggs.forEach(function (s, i) { if (!s.skipped) { live.push(i); } });
+    if (!live.length) { card.hidden = true; box.innerHTML = ''; return; }
+    card.hidden = false;
+    box.innerHTML = live.map(function (i) {
+      var s = NE.suggs[i];
+      if (s.done) {
+        return '<div class="sugg applied"><div class="sugg-top"><span class="cat">' + escapeHtml(s.kind) + '</span>'
+          + '<span class="word">' + escapeHtml(s.word) + ' → ' + escapeHtml(s.rep) + '</span>'
+          + '<span class="msg">اتقبلت</span></div></div>';
+      }
+      return '<div class="sugg"><div class="sugg-top"><span class="cat">' + escapeHtml(s.kind) + '</span>'
+        + '<span class="word">' + escapeHtml(s.word) + '</span></div>'
+        + '<p class="msg">' + escapeHtml(s.reason) + '</p>'
+        + '<div class="reps">'
+        + '<button class="btn btn-ghost btn-sm" type="button" data-neact="apply" data-nei="' + i + '">اقبل: «' + escapeHtml(s.rep || 'حذف') + '»</button>'
+        + '<button class="btn btn-quiet btn-sm" type="button" data-neact="skip" data-nei="' + i + '">تجاهل</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function neApplySugg(i) {
+    var s = NE.suggs[i];
+    if (!s || s.done) { return; }
+    var box = $('ne-out');
+    var t = box.value;
+    var at = t.indexOf(s.word);
+    if (at === -1) { s.skipped = true; renderNeSuggs(); toast('النص اتغير، ابحثي عنها يدويًا'); return; }
+    box.value = t.slice(0, at) + s.rep + t.slice(at + s.word.length);
+    s.done = true;
+    renderNeSuggs();
+  }
+
+  function initEngine() {
+    var run = $('ne-run');
+    if (run) { run.addEventListener('click', neTranslate); }
+    var sample = $('ne-sample');
+    if (sample) {
+      sample.addEventListener('click', function () {
+        $('ne-in').value = 'FOR IMMEDIATE RELEASE\n\nCairo, December 12, 2026. The Leaders Preparation Institute today announced a partnership with three public universities to expand its training programme for student media teams.\n\nUnder the agreement, the institute will provide trainers, curricula and evaluation tools, while the universities will host the sessions on their campuses.\n\n"We are investing in students who will lead university media work within two years," said the institute\u2019s director. "The partnership turns a pilot into a national programme."';
+        toast('حُمّل نص تجريبي');
+      });
+    }
+    var clr = $('ne-clear');
+    if (clr) {
+      clr.addEventListener('click', function () {
+        $('ne-in').value = '';
+        $('ne-out').value = '';
+        $('ne-src').textContent = '';
+        $('ne-out-card').hidden = true;
+        $('ne-sugg-card').hidden = true;
+        $('ne-engine').hidden = true;
+        $('ne-bar-fill').style.width = '0';
+        neStatus('');
+      });
+    }
+    var copy = $('ne-copy');
+    if (copy) { copy.addEventListener('click', function () { copyText($('ne-out').value, 'نُسخت الترجمة'); }); }
+    var qa = $('ne-qa');
+    if (qa) {
+      qa.addEventListener('click', function () {
+        var v = $('ne-out').value.trim();
+        if (!v) { toast('لا توجد ترجمة تُفحص'); return; }
+        activateTab('qa');
+        $('qa-text').value = v;
+        $('btn-check').click();
+        toast('فُحصت الترجمة في مدقق الجودة');
+      });
+    }
+    var list = $('ne-sugg-list');
+    if (list) {
+      list.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('button[data-neact]') : null;
+        if (!b) { return; }
+        var i = parseInt(b.getAttribute('data-nei'), 10);
+        if (isNaN(i)) { return; }
+        if (b.getAttribute('data-neact') === 'apply') { neApplySugg(i); }
+        else if (NE.suggs[i]) { NE.suggs[i].skipped = true; renderNeSuggs(); }
+      });
+    }
+    var all = $('ne-accept-all');
+    if (all) {
+      all.addEventListener('click', function () {
+        NE.suggs.forEach(function (s, i) { if (!s.done && !s.skipped) { neApplySugg(i); } });
+        toast('اتقبلت الاقتراحات كلها');
+      });
+    }
+  }
+
   /* ---------- تثبيت التطبيق ---------- */
   var INSTALL = { evt: null, done: false };
 
@@ -3343,6 +3640,7 @@ var MTI = (function () {
     initInstall();
     initNetStatus();
     paintAiNote();
+    initEngine();
     var inFrame = false;
     try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
     if (window.location.protocol === 'file:' || inFrame) {
@@ -3629,7 +3927,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v3';
+  var SW_VER = 'mti-app-v4';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
