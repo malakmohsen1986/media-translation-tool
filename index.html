@@ -591,6 +591,34 @@ textarea.ta-lg{min-height:230px}
         </div>
       </div>
       <div class="field">
+        <label for="ne-engine-sel">المحرك</label>
+        <select id="ne-engine-sel">
+          <option value="local" selected>محلي داخل الجهاز (بدون مفتاح، وبدون إنترنت بعد أول تحميل)</option>
+          <option value="cloud">مزوّد سحابي بمفتاحك (أعلى جودة عربية)</option>
+        </select>
+      </div>
+      <div class="ne-key" id="ne-key-box" hidden>
+        <div class="grid">
+          <div class="field">
+            <label for="ne-provider">المزوّد</label>
+            <select id="ne-provider">
+              <option value="gemini" selected>Google AI Studio (Gemini)</option>
+              <option value="groq">Groq (Llama)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ne-key">المفتاح</label>
+            <input type="password" id="ne-key" autocomplete="off" spellcheck="false" placeholder="الصقي المفتاح هنا">
+          </div>
+        </div>
+        <div class="actions" style="margin-bottom:8px">
+          <button class="btn btn-ghost btn-sm" id="ne-key-save" type="button">احفظ المفتاح في هذا المتصفح</button>
+          <button class="btn btn-quiet btn-sm" id="ne-key-clear" type="button">امسح المفتاح</button>
+        </div>
+        <p class="hint" id="ne-key-state"></p>
+        <p class="hint">المفتاح بيتحفظ في متصفحك إنت بس (مش في الموقع ولا في الكود)، ومش بيتبعت لأي مكان غير مزوّده. لو مسحتي بيانات المتصفح بيتمسح معاها.</p>
+      </div>
+      <div class="field">
         <label for="ne-in">النص الأصلي</label>
         <textarea id="ne-in" class="ta-lg" spellcheck="false" placeholder="يُلصق النص الأجنبي هنا، ثم يُضغط «ترجم بجوه الجهاز»."></textarea>
       </div>
@@ -3330,6 +3358,109 @@ var MTI = (function () {
 
   function neStatus(msg, cls) { setStatus('ne-status', msg, cls); }
 
+  /* ---------- المفتاح والمزوّد السحابي ---------- */
+  var NE_KEY = { provider: 'gemini', key: '' };
+  var NE_KEY_STORE = 'mti.key.v1';
+
+  function loadNeKey() {
+    try {
+      var j = JSON.parse(localStorage.getItem(NE_KEY_STORE) || 'null');
+      if (j && j.key) { NE_KEY.provider = j.provider === 'groq' ? 'groq' : 'gemini'; NE_KEY.key = String(j.key); }
+    } catch (e) { /* تخزين غير متاح */ }
+  }
+
+  function saveNeKey() {
+    try { localStorage.setItem(NE_KEY_STORE, JSON.stringify({ provider: NE_KEY.provider, key: NE_KEY.key })); return true; } catch (e) { return false; }
+  }
+
+  function paintKeyState() {
+    var st = $('ne-key-state');
+    if (!st) { return; }
+    var name = NE_KEY.provider === 'groq' ? 'Groq (Llama)' : 'Google AI Studio (Gemini)';
+    st.textContent = NE_KEY.key
+      ? ('فيه مفتاح محفوظ في هذا المتصفح لمزوّد ' + name + '.')
+      : 'مفيش مفتاح محفوظ؛ الترجمة بتشتغل بالمحرك المحلي.';
+    var sel = $('ne-provider');
+    if (sel) { sel.value = NE_KEY.provider; }
+  }
+
+  function paintEngineBox() {
+    var sel = $('ne-engine-sel');
+    var box = $('ne-key-box');
+    if (sel && box) { box.hidden = sel.value !== 'cloud'; }
+  }
+
+  function neLangName(c) {
+    return c === 'ar' ? 'العربية الفصحى المعاصرة بأسلوب صحفي عربي' : 'الإنجليزية الصحفية';
+  }
+
+  async function geminiTranslate(sys, text) {
+    var models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+    var lastErr = null;
+    for (var i = 0; i < models.length; i++) {
+      try {
+        var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[i] +
+          ':generateContent?key=' + encodeURIComponent(NE_KEY.key);
+        var res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sys }] },
+            contents: [{ role: 'user', parts: [{ text: text }] }],
+            generationConfig: { temperature: 0.2 }
+          })
+        });
+        if (!res.ok) {
+          var body = await res.text();
+          lastErr = new Error('HTTP ' + res.status + ' — ' + body.slice(0, 140));
+          continue;
+        }
+        var j = await res.json();
+        var cand = j && j.candidates && j.candidates[0];
+        var out = (cand && cand.content && cand.content.parts)
+          ? cand.content.parts.map(function (x) { return x.text || ''; }).join('') : '';
+        if (!out.trim()) { lastErr = new Error('رد فارغ من المزوّد'); continue; }
+        return out.trim();
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('تعذر الاتصال بـ Gemini');
+  }
+
+  async function groqTranslate(sys, text) {
+    var models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+    var lastErr = null;
+    for (var i = 0; i < models.length; i++) {
+      try {
+        var res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + NE_KEY.key },
+          body: JSON.stringify({
+            model: models[i],
+            temperature: 0.2,
+            messages: [{ role: 'system', content: sys }, { role: 'user', content: text }]
+          })
+        });
+        if (!res.ok) {
+          var body = await res.text();
+          lastErr = new Error('HTTP ' + res.status + ' — ' + body.slice(0, 140));
+          continue;
+        }
+        var j = await res.json();
+        var out = j && j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
+        if (!out || !String(out).trim()) { lastErr = new Error('رد فارغ من المزوّد'); continue; }
+        return String(out).trim();
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('تعذر الاتصال بـ Groq');
+  }
+
+  async function cloudTranslate(text, from, to) {
+    var sys = 'أنت مترجم إعلامي محترف. تترجم النص إلى ' + neLangName(to) + ' نقلًا للمعنى لا للفظ. '
+      + 'تحافظ على الأسماء والأرقام والتواريخ والاقتباسات كما هي، ولا تضيف أي معلومة غير موجودة، ولا تشرح ولا تقدم. '
+      + 'تستخدم علامات الترقيم العربية، وتجعل الجمل قصيرة مباشرة. أعد الترجمة فقط دون أي مقدمة.';
+    return NE_KEY.provider === 'groq' ? groqTranslate(sys, text) : geminiTranslate(sys, text);
+  }
+
   async function neLoad(dir, onProgress) {
     if (NE.pipe && NE.dir === dir) { return NE.pipe; }
     var mod = await import(NE.cdn);
@@ -3347,37 +3478,64 @@ var MTI = (function () {
     var to = $('ne-to').value;
     if (from === to) { toast('اختاري لغتين مختلفتين'); return; }
     var dir = from + '-' + to;
+    var wantCloud = $('ne-engine-sel').value === 'cloud';
+    var hasKey = !!NE_KEY.key;
+    if (wantCloud && !hasKey) {
+      toast('مفيش مفتاح محفوظ — هنترجم بالمحرك المحلي');
+    }
     NE.busy = true;
     busyBtn($('ne-run'), true, 'جارٍ الترجمة');
     $('ne-engine').hidden = false;
-    neStatus('جارٍ تجهيز المحرك على الجهاز…', 'busy');
+    var paras = text.split(/\n{2,}/).filter(function (x) { return x.trim(); });
+    var outs = [];
+    var engineLabel = '';
+    var warn = '';
     try {
-      var pipe = await neLoad(dir, function (d) {
-        var pct = Math.max(0, Math.min(100, Math.round(d && d.progress ? d.progress : 0)));
-        $('ne-bar-fill').style.width = pct + '%';
-        var file = (d && d.file) ? String(d.file).split('/').pop() : '';
-        $('ne-engine-text').textContent = 'تحميل الموديل: ' + toAr(pct) + '٪' + (file ? ' — ' + file : '');
-      });
-      $('ne-bar-fill').style.width = '100%';
-      $('ne-engine-text').textContent = 'المحرك جاهز على الجهاز، وبعد كده بيشتغل بدون إنترنت.';
-      var paras = text.split(/\n{2,}/).filter(function (x) { return x.trim(); });
-      var outs = [];
-      for (var i = 0; i < paras.length; i++) {
-        neStatus('ترجمة الجزء ' + toAr(i + 1) + ' من ' + toAr(paras.length) + '…', 'busy');
-        var res = await pipe(paras[i].trim());
-        outs.push((res && res[0] && res[0].translation_text) ? res[0].translation_text : '');
+      if (wantCloud && hasKey) {
+        $('ne-bar-fill').style.width = '100%';
+        $('ne-engine-text').textContent = 'بيترجم عن طريق ' + (NE_KEY.provider === 'groq' ? 'Groq' : 'Google AI Studio') + ' بمفتاحك.';
+        neStatus('جارٍ الترجمة السحابية…', 'busy');
+        try {
+          for (var c = 0; c < paras.length; c++) {
+            if (paras.length > 1) { neStatus('ترجمة الجزء ' + toAr(c + 1) + ' من ' + toAr(paras.length) + '…', 'busy'); }
+            outs.push(await cloudTranslate(paras[c].trim(), from, to));
+          }
+          engineLabel = 'مزوّد سحابي بمفتاحك (' + (NE_KEY.provider === 'groq' ? 'Groq' : 'Gemini') + ')';
+        } catch (ce) {
+          outs = [];
+          warn = 'المزوّد السحابي مش شغال (' + (ce && ce.message ? ce.message : 'خطأ') + ')، فاتعملت الترجمة بالمحرك المحلي.';
+        }
+      }
+      if (!outs.length) {
+        neStatus('جارٍ تجهيز المحرك على الجهاز…', 'busy');
+        var pipe = await neLoad(dir, function (d) {
+          var pct = Math.max(0, Math.min(100, Math.round(d && d.progress ? d.progress : 0)));
+          $('ne-bar-fill').style.width = pct + '%';
+          var file = (d && d.file) ? String(d.file).split('/').pop() : '';
+          $('ne-engine-text').textContent = 'تحميل الموديل: ' + toAr(pct) + '٪' + (file ? ' — ' + file : '');
+        });
+        $('ne-bar-fill').style.width = '100%';
+        $('ne-engine-text').textContent = 'المحرك جاهز على الجهاز، وبعد كده بيشتغل بدون إنترنت.';
+        for (var i = 0; i < paras.length; i++) {
+          neStatus('ترجمة الجزء ' + toAr(i + 1) + ' من ' + toAr(paras.length) + '…', 'busy');
+          var res = await pipe(paras[i].trim());
+          outs.push((res && res[0] && res[0].translation_text) ? res[0].translation_text : '');
+        }
+        engineLabel = 'ترجمة عصبية داخل الجهاز (opus-mt)';
       }
       var outText = outs.join('\n\n').trim();
       $('ne-src').textContent = text;
       $('ne-out').value = outText;
       $('ne-out-card').hidden = false;
-      $('ne-meta').textContent = 'المحرك: ترجمة عصبية داخل الجهاز (opus-mt) · بدون مفتاح وبدون إنترنت بعد التحميل · ' + toAr(text.length) + ' حرفًا';
+      $('ne-meta').textContent = 'المحرك: ' + engineLabel + ' · ' + toAr(text.length) + ' حرفًا';
       NE.suggs = buildEditorialSuggestions(outText);
       renderNeSuggs();
-      neStatus(NE.suggs.length ? ('تمت الترجمة، وفيه ' + toAr(NE.suggs.length) + ' تعديل تحريري مقترح تحت.') : 'تمت الترجمة، ومفيش تعديلات تحريرية مقترحة.', 'ok');
+      neStatus((warn ? warn + ' ' : '') + (NE.suggs.length
+        ? ('وفيه ' + toAr(NE.suggs.length) + ' تعديل تحريري مقترح تحت.')
+        : 'مفيش تعديلات تحريرية مقترحة.'), warn ? 'err' : 'ok');
       $('ne-out-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
-      neStatus('تعذر تشغيل المحرك: ' + (e && e.message ? e.message : 'خطأ غير معروف') + ' — أول تحميل محتاج إنترنت.', 'err');
+      neStatus('تعذر تشغيل المحرك: ' + (e && e.message ? e.message : 'خطأ غير معروف') + ' — أول تحميل محلي محتاج إنترنت.', 'err');
     } finally {
       NE.busy = false;
       busyBtn($('ne-run'), false, 'ترجم بجوه الجهاز');
@@ -3492,6 +3650,40 @@ var MTI = (function () {
   }
 
   function initEngine() {
+    loadNeKey();
+    paintKeyState();
+    paintEngineBox();
+    var engineSel = $('ne-engine-sel');
+    if (engineSel) { engineSel.addEventListener('change', paintEngineBox); }
+    var provSel = $('ne-provider');
+    if (provSel) {
+      provSel.addEventListener('change', function () {
+        NE_KEY.provider = provSel.value === 'groq' ? 'groq' : 'gemini';
+        if (NE_KEY.key) { saveNeKey(); }
+        paintKeyState();
+      });
+    }
+    var keySave = $('ne-key-save');
+    if (keySave) {
+      keySave.addEventListener('click', function () {
+        var v = ($('ne-key').value || '').trim();
+        if (!v) { toast('الصقي المفتاح الأول'); return; }
+        NE_KEY.key = v;
+        NE_KEY.provider = $('ne-provider').value === 'groq' ? 'groq' : 'gemini';
+        if (saveNeKey()) { toast('اتحفظ المفتاح في هذا المتصفح'); } else { toast('المتصفح مش بيسمح بالحفظ الدائم'); }
+        $('ne-key').value = '';
+        paintKeyState();
+      });
+    }
+    var keyClear = $('ne-key-clear');
+    if (keyClear) {
+      keyClear.addEventListener('click', function () {
+        NE_KEY.key = '';
+        try { localStorage.removeItem(NE_KEY_STORE); } catch (e) {}
+        paintKeyState();
+        toast('اتمسح المفتاح من هذا المتصفح');
+      });
+    }
     var run = $('ne-run');
     if (run) { run.addEventListener('click', neTranslate); }
     var sample = $('ne-sample');
@@ -3943,7 +4135,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = MTI; }
 <script>
 /* تسجيل service worker: يسمح بتثبيت التطبيق وفتحه دون اتصال */
 if ('serviceWorker' in navigator) {
-  var SW_VER = 'mti-app-v4';
+  var SW_VER = 'mti-app-v5';
   try { navigator.serviceWorker.register('./sw.js?v=' + SW_VER).catch(function () {}); } catch (e) {}
 }
 </script>
