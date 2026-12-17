@@ -3297,7 +3297,8 @@ var MTI = (function () {
         var e = INSTALL.evt;
         if (!e) { paintInstall(); return; }
         try {
-          e.prompt();
+          var pr = e.prompt();
+          if (pr && pr.catch) { pr.catch(function () {}); }
           var p = e.userChoice;
           if (p && p.then) {
             p.then(function (ch) {
