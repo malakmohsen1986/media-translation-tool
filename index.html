@@ -2673,34 +2673,34 @@ var MTI = (function () {
 
   async function buildGlossSuggestions(outText, terms, sl, tl) {
     var out = [];
-    if (!terms || !terms.length || !outText) { return out; }
+    if (!outText) { return out; }
     var seenWord = {};
-    for (var i = 0; i < terms.length; i++) {
-      var e = terms[i];
-      if (!e || !e.target) { continue; }
-      var bannedHit = null;
+    /* 1) صيغ مرفوضة ظاهرة في الناتج: تُقترح دائمًا، حتى لو المصطلح الأجنبي مش في المصدر */
+    (glossary || []).forEach(function (e) {
+      if (!e || !e.target) { return; }
       (e.banned || []).forEach(function (b) {
-        if (bannedHit) { return; }
         var bb = normLoose(b);
-        if (bb && bb !== e.target && outText.indexOf(bb) !== -1) {
-          bannedHit = { word: bb, why: 'صيغة مرفوضة في القاموس' };
-        }
+        if (!bb || bb === e.target || seenWord[bb]) { return; }
+        if (outText.indexOf(bb) === -1) { return; }
+        seenWord[bb] = 1;
+        out.push({ source: e.source, target: e.target, word: bb, why: 'صيغة مرفوضة في القاموس' });
       });
-      if (bannedHit && !seenWord[bannedHit.word]) {
-        seenWord[bannedHit.word] = 1;
-        out.push({ source: e.source, target: e.target, word: bannedHit.word, why: bannedHit.why });
-        continue;
-      }
-      if (outText.indexOf(e.target) !== -1) { continue; }
+    });
+    /* 2) مصطلحات موجودة في المصدر: يُبحث عن مقابلها الآلي في الناتج */
+    if (!terms || !terms.length) { return out; }
+    for (var i = 0; i < terms.length; i++) {
+      var e2 = terms[i];
+      if (!e2 || !e2.target) { continue; }
+      if (outText.indexOf(e2.target) !== -1) { continue; }
       var cands = [];
       try {
-        var own = await termTranslation(e.source, sl, tl);
+        var own = await termTranslation(e2.source, sl, tl);
         if (own) { cands.push(own); }
       } catch (err) { /* بلا نت أو الخدمة رفضت: لا اقتراح */ }
       var found = null;
       for (var c = 0; c < cands.length && !found; c++) {
         var cand = normLoose(cands[c]);
-        if (!cand || cand === e.target || cand.length < 3) { continue; }
+        if (!cand || cand === e2.target || cand.length < 3) { continue; }
         var bare = cand.replace(/^ال/, '');
         var variants = [cand, bare, 'ال' + bare];
         for (var v = 0; v < variants.length && !found; v++) {
@@ -2709,7 +2709,7 @@ var MTI = (function () {
           var span = findTermSpan(outText, vv);
           if (span) {
             var word = outText.slice(span.s, span.e);
-            if (word && word !== e.target && !seenWord[word]) {
+            if (word && word !== e2.target && !seenWord[word]) {
               found = { word: word, why: 'المعنى المعتمد في القاموس مختلف' };
             }
           }
@@ -2717,7 +2717,7 @@ var MTI = (function () {
       }
       if (found) {
         seenWord[found.word] = 1;
-        out.push({ source: e.source, target: e.target, word: found.word, why: found.why });
+        out.push({ source: e2.source, target: e2.target, word: found.word, why: found.why });
       }
     }
     return out;
