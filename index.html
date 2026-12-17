@@ -621,6 +621,7 @@ textarea.ta-lg{min-height:230px}
       </div>
       <div class="actions">
         <button class="btn btn-ghost" id="ne-copy">نسخ الترجمة</button>
+        <button class="btn btn-ghost" id="ne-recheck">افحصي التعديلات</button>
         <button class="btn btn-ghost" id="ne-qa">افحص في مدقق الجودة</button>
       </div>
     </div>
@@ -3417,6 +3418,11 @@ var MTI = (function () {
       }
     });
     if (/[\u0600-\u06FF]\s*,/.test(text)) { add(',', '،', 'ترقيم', 'علامة ترقيم إنجليزية داخل نص عربي.'); }
+    var quoteRe = /"([^"\n]{2,200})"/g, qm, qn = 0;
+    while ((qm = quoteRe.exec(text)) !== null && qn < 3) {
+      add(qm[0], '«' + qm[1] + '»', 'ترقيم', 'علامات التنصيص في النص العربي «» مش "".');
+      qn++;
+    }
     if (/ {2,}/.test(text)) { add('  ', ' ', 'مسافات', 'مسافات مزدوجة داخل النص.'); }
     NE_PHRASES.forEach(function (r) {
       if (text.indexOf(r.from) !== -1) { add(r.from, r.to, 'ركيك', r.why); }
@@ -3510,6 +3516,16 @@ var MTI = (function () {
     }
     var copy = $('ne-copy');
     if (copy) { copy.addEventListener('click', function () { copyText($('ne-out').value, 'نُسخت الترجمة'); }); }
+    var recheck = $('ne-recheck');
+    if (recheck) {
+      recheck.addEventListener('click', function () {
+        var v = $('ne-out').value;
+        if (!v.trim()) { toast('لا يوجد نص لفحصه'); return; }
+        NE.suggs = buildEditorialSuggestions(v);
+        renderNeSuggs();
+        toast(NE.suggs.length ? ('فيه ' + toAr(NE.suggs.length) + ' تعديل مقترح') : 'مفيش تعديلات مقترحة');
+      });
+    }
     var qa = $('ne-qa');
     if (qa) {
       qa.addEventListener('click', function () {
