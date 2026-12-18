@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head>
+<head><script>
+/* private build: the API key is never written to disk; it lives in memory for this tab only */
+(function(){
+  var KEY='mti.key.v1';
+  try{ var existing=localStorage.getItem(KEY); if(existing){window.__mtiKey=existing;} localStorage.removeItem(KEY); }catch(e){}
+  try{
+    var _get=Storage.prototype.getItem, _set=Storage.prototype.setItem;
+    Storage.prototype.getItem=function(k){ if(k===KEY){ return window.__mtiKey||null; } return _get.apply(this,arguments); };
+    Storage.prototype.setItem=function(k,v){ if(k===KEY){ window.__mtiKey=v; return; } return _set.apply(this,arguments); };
+  }catch(e){}
+})();
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>منظومة الترجمة الإعلامية</title>
@@ -609,6 +621,7 @@ textarea.ta-lg{min-height:230px}
           <div class="field">
             <label for="ne-key">المفتاح</label>
             <input type="password" id="ne-key" autocomplete="off" spellcheck="false" placeholder="الصقي المفتاح هنا">
+<p class="hint" style="margin:8px 0 0;font-size:12.5px;line-height:1.7">النص اللي بترجميه بيتبعت للمزوّد اللي تختاريه فوق (Gemini أو Groq) بمفتاحك — مش بيتم على الجهاز.</p>
           </div>
         </div>
         <div class="actions" style="margin-bottom:8px">
@@ -1109,6 +1122,40 @@ textarea.ta-lg{min-height:230px}
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script>
+/* private review build: cloud translation needs an explicit opt-in, and never happens silently */
+(function(){
+  var CLOUD=[/translate\.googleapis\.com/,/text\.pollinations\.ai/,/api\.mymemory\.translated\.net/,/api\.languagetool\.org/];
+  window.__cloudOk=false; window.__lastCloudClick=null;
+  function isCloud(u){u=String(u||'');return CLOUD.some(function(r){return r.test(u);});}
+  function notice(){
+    var b=document.getElementById('cloud-gate');
+    if(!b){
+      b=document.createElement('div'); b.id='cloud-gate';
+      b.setAttribute('role','alert');
+      b.style.cssText='position:fixed;inset-inline:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:9999;background:#0e2233;color:#fff;border:2px solid #c9a227;border-radius:14px;padding:14px;font:14px/1.7 "Segoe UI",Tahoma,sans-serif;text-align:right;box-shadow:0 10px 30px rgba(0,0,0,.35)';
+      b.innerHTML='<strong style="display:block;margin-bottom:6px">الترجمة السريعة مش محلية</strong>'+
+        '<span>«ترجم النص» بيبعت النص لخدمتين خارجيتين (Google Translate و Pollinations) بدون مفتاح. '+
+        'لو النص سري، استخدمي «محرك تحريري» ← «ترجم بجوه الجهاز»: الموديل بيتحمّل مرة واحدة وبعدها الترجمة على الجهاز.</span>'+
+        '<span style="display:flex;gap:8px;margin-top:10px"><button id="cloud-yes" style="flex:1;min-height:44px;border:0;border-radius:10px;background:#c9a227;color:#0e2233;font-weight:700;font-family:inherit">أوافق، ترجم سحابي</button>'+
+        '<button id="cloud-no" style="flex:1;min-height:44px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:transparent;color:#fff;font-family:inherit">إلغاء</button></span>';
+      document.body.appendChild(b);
+      document.getElementById('cloud-yes').onclick=function(){ window.__cloudOk=true; b.remove(); if(window.__lastCloudClick){var t=window.__lastCloudClick; window.__lastCloudClick=null; t.click();} };
+      document.getElementById('cloud-no').onclick=function(){ b.remove(); window.__lastCloudClick=null; };
+    }
+  }
+  var orig=window.fetch;
+  window.fetch=function(u,o){
+    var url=(typeof u==='string')?u:(u&&u.url)||'';
+    if(isCloud(url)&&!window.__cloudOk){ notice(); return Promise.reject(new Error('cloud-blocked: needs opt-in')); }
+    return orig.apply(window,arguments);
+  };
+  document.addEventListener('click',function(ev){
+    var t=ev.target&&ev.target.closest?ev.target.closest('button'):null;
+    if(t&&/ترجم النص/.test(t.textContent||'')) window.__lastCloudClick=t;
+  },true);
+})();
+</script>
 <script>
 /* منظومة الترجمة الإعلامية. ملف واحد يعمل دون اتصال بالإنترنت. */
 var MTI = (function () {
